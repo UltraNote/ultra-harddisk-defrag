@@ -144,8 +144,8 @@ export default function DefragPage(): React.JSX.Element {
                   <div className="grow" />
                   <div className="dim small" style={{ maxWidth: 260 }}>
                     {selected.fragmentation
-                      ? `Analyzed ${formatDate(selected.fragmentation.analyzedAt)}`
-                      : 'Not analyzed yet in this session.'}
+                      ? `Report from ${formatDate(selected.fragmentation.analyzedAt)}`
+                      : 'No fragmentation report available.'}
                   </div>
                 </div>
               </div>

@@ -1,8 +1,9 @@
-import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import {
   DEFAULT_SETTINGS,
   type DeepPartial,
+  type DefragJob,
+  type FragmentationStats,
   type LogEntry,
   type OptimizeHistoryEntry,
   type Settings
@@ -25,11 +26,11 @@ const EMPTY_STATS: Stats = {
   installedAt: nowIso()
 }
 
-/** Per-volume last action, so the dashboard can show "never optimized" honestly. */
+/** The last optimization and the latest usable report for a volume. */
 export interface VolumeMemory {
-  lastOptimizedAt: string
-  lastAction: string
-  fragmentedPercent: number | null
+  lastOptimizedAt?: string
+  lastAction?: string
+  fragmentation?: FragmentationStats | null
 }
 
 export interface VolumeMemoryMap {
@@ -200,11 +201,24 @@ export class Store {
     return { ...this.volumeMemory }
   }
 
-  recordVolume(identifier: string, action: string, fragmentedPercent: number | null): void {
+  recordVolumeResult(identifier: string, job: DefragJob, actionLabel: string): VolumeMemory | undefined {
+    if (job.state !== 'completed' || job.dryRun) return
     const drive = identifier.match(/^([a-z])(?::[\\/]?)?$/i)
     const key = drive ? drive[1].toUpperCase() : identifier
-    this.volumeMemory[key] = { lastOptimizedAt: nowIso(), lastAction: action, fragmentedPercent }
+    const previous = this.volumeMemory[key] ?? {}
+    if (job.action === 'analyze' && !job.statsAfter) return previous
+
+    const record = {
+      ...previous,
+      ...(job.action !== 'analyze' && {
+        lastOptimizedAt: job.finishedAt ?? nowIso(),
+        lastAction: actionLabel
+      }),
+      fragmentation: job.statsAfter ?? null
+    }
+    this.volumeMemory[key] = record
     void this.persist(path.join(this.paths.state, 'volumes.json'), this.volumeMemory)
+    return record
   }
 
   // ---- manual libraries ---------------------------------------------------

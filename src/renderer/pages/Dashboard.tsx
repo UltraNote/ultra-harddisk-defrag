@@ -47,14 +47,14 @@ function VolumeRow({ volume }: { volume: VolumeInfo }): React.JSX.Element {
             <Pill tone={mediaTone(volume.mediaType)}>{volume.mediaType === 'Unknown' ? 'Unspecified media' : volume.mediaType}</Pill>
             {volume.isSystem ? <Pill tone="amber">System</Pill> : null}
             {volume.kind !== 'fixed' ? <Pill>{volume.kind}</Pill> : null}
-            {volume.health && !/healthy/i.test(volume.health) ? <Pill tone="rose">{volume.health}</Pill> : null}
+            {/^(warning|unhealthy)$/i.test(volume.health.trim()) ? <Pill tone="rose">{volume.health}</Pill> : null}
           </div>
           <div className="dim small ellipsis" title={volume.physicalName}>
             {volume.fileSystem} · {formatBytes(volume.sizeBytes)} · {formatBytes(volume.freeBytes)} free
             {volume.physicalName ? ` · ${volume.physicalName}` : ''}
           </div>
         </div>
-        <div style={{ width: 190 }}>
+        <div style={{ width: 190 }} title={volume.fragmentation ? `Report from ${formatDate(volume.fragmentation.analyzedAt)}` : undefined}>
           <FragBar percent={fragmented} />
         </div>
         <div style={{ width: 150 }} className="col" >
@@ -102,12 +102,15 @@ export default function DashboardPage(): React.JSX.Element {
   const { status, settings, elevate, navigate, runJobs } = useApp()
   const volumes = status?.volumes ?? []
   const targets = volumes.filter((volume) => volume.letter && volume.kind === 'fixed')
-  const analyzed = volumes.filter((v) => v.fragmentation)
-  const averageFrag = analyzed.length
-    ? Math.round(analyzed.reduce((sum, v) => sum + (v.fragmentation?.totalFragmentedSpacePercent ?? 0), 0) / analyzed.length)
+  const percentages = volumes.map((volume) => volume.fragmentation?.totalFragmentedSpacePercent ?? null)
+    .filter((percent): percent is number => percent !== null)
+  const averageFrag = percentages.length
+    ? Math.round(percentages.reduce((sum, percent) => sum + percent, 0) / percentages.length)
     : null
+  const lastOptimization = status?.lastOptimize?.finishedAt ?? null
+  const diskCount = status?.health?.physicalDisks.length ?? 0
   const unhealthy = (status?.health?.physicalDisks ?? []).filter((d) => /^(warning|unhealthy)$/i.test(d.health.trim()))
-  const fragmentedVolumes = analyzed.filter((v) => (v.fragmentation?.totalFragmentedSpacePercent ?? 0) >= settings.autoDefrag.thresholdPercent)
+  const fragmentedCount = percentages.filter((percent) => percent >= settings.autoDefrag.thresholdPercent).length
 
   return (
     <div className="fade-in">
@@ -141,9 +144,9 @@ export default function DashboardPage(): React.JSX.Element {
 
       <div className="grid-4" style={{ marginBottom: 16 }}>
         <StatCard icon={<HardDrive size={17} />} label="Volumes" value={String(volumes.length)} sub={`${volumes.filter((v) => v.kind === 'fixed').length} fixed · ${volumes.filter((v) => v.mediaType === 'SSD').length} SSD`} />
-        <StatCard icon={<Gauge size={17} />} label="Average fragmentation" value={averageFrag === null ? 'not analyzed' : `${averageFrag}%`} sub={analyzed.length ? `${analyzed.length} of ${volumes.length} analyzed` : 'run Analyze on a volume'} />
-        <StatCard icon={<Timer size={17} />} label="Last optimization" value={relativeTime(status?.stats.lastRunAt ?? null)} sub={formatDate(status?.stats.lastRunAt ?? null)} />
-        <StatCard icon={unhealthy.length ? <ShieldAlert size={17} /> : <CircleGauge size={17} />} label="Disk health" value={unhealthy.length ? `${unhealthy.length} warning(s)` : 'Healthy'} sub={`${status?.health?.physicalDisks.length ?? 0} physical disk(s)`} />
+        <StatCard icon={<Gauge size={17} />} label="Average fragmentation" value={averageFrag === null ? 'Unavailable' : `${averageFrag}%`} sub={percentages.length ? `${percentages.length} of ${volumes.length} reported` : 'Run Analyze on a volume'} />
+        <StatCard icon={<Timer size={17} />} label="Last optimization" value={relativeTime(lastOptimization)} sub={formatDate(lastOptimization)} />
+        <StatCard icon={unhealthy.length ? <ShieldAlert size={17} /> : <CircleGauge size={17} />} label="Disk health" value={unhealthy.length ? `${unhealthy.length} warning(s)` : diskCount && status?.health?.physicalDisks.every((disk) => /^healthy$/i.test(disk.health.trim())) ? 'Healthy' : 'Unavailable'} sub={`${diskCount} physical disk(s)`} />
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
@@ -151,7 +154,7 @@ export default function DashboardPage(): React.JSX.Element {
           <h3>Volumes</h3>
           <span className="sub">Fragmentation is only shown once a volume has been analyzed</span>
           <div className="right">
-            {fragmentedVolumes.length > 0 ? <Pill tone="amber">{fragmentedVolumes.length} above {settings.autoDefrag.thresholdPercent}%</Pill> : null}
+            {fragmentedCount > 0 ? <Pill tone="amber">{fragmentedCount} at or above {settings.autoDefrag.thresholdPercent}%</Pill> : null}
             <Pill tone={settings.autoDefrag.enabled ? 'green' : 'muted'}>{settings.autoDefrag.enabled ? 'Auto Defrag idle' : 'Auto Defrag off'}</Pill>
           </div>
         </div>

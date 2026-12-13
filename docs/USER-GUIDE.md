@@ -54,7 +54,7 @@ settings.json          your preferences
 history.json           last 100 runs (action, volume, duration, state, fragmentation before/after)
 state/logs.json        operation log, capped by the log setting
 state/stats.json       counters
-state/volumes.json     last action per volume
+state/volumes.json     last optimization and fragmentation report per volume
 state/libraries.json   folders you added on the Game & App Boost page
 ```
 
@@ -167,7 +167,7 @@ trust.
 * Enabled by default. Requires an elevated session.
 * Waits for `idleMinutes` of no input (`powerMonitor.getSystemIdleTime()`).
 * Analyzes each eligible volume, then optimizes only those at or above the threshold
-  (default 5 %).
+  (default 5 %). Returning to the PC stops the queue from starting another operation.
 * Never runs twice within 6 hours of the previous automatic pass.
 
 **Scheduled defrag**
@@ -183,16 +183,17 @@ trust.
 
 **Silent mode**
 
-* While any listed process runs, automatic and scheduled passes are skipped
-  (case-insensitive process-name match, refreshed every 20 s).
+* The app checks for listed processes before each automatic or scheduled operation.
+  It ends the current pass before starting another operation if a listed process
+  is running or Windows cannot check.
 
 **After a finished run**
 
 * none / sleep / hibernate / shut down / restart, with a configurable delay (minimum 10 s)
   and a cancel control in the app, tray menu, and Windows notification. Power actions follow a successful batch with at least one real optimization.
 
-Eligible volumes are fixed NTFS volumes that are not in the exclusion list. Battery guard
-skips automatic work on battery power.
+Eligible volumes are fixed NTFS volumes outside the exclusion list. The app checks eligibility
+and battery power before starting each automatic operation.
 
 ### 3.6 Game & App Boost
 

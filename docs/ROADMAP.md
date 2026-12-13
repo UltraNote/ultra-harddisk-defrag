@@ -29,8 +29,6 @@ is considered done, and a bug in the IPC surface gets an assertion in `scripts/i
   instead of surfacing a raw exit code.
 * Parse `defrag /A` output when the report is localized (German/French Windows) by matching
   field *positions* when the English labels are absent.
-* Persist the analysis timestamp per volume so the dashboard can say "analyzed 3 h ago"
-  after a restart.
 
 **P1**
 * Per-volume operation overrides (e.g. `D:` always `/D`, `E:` never touched).
@@ -63,7 +61,6 @@ Today the scheduler lives inside the app process: closing the app stops schedule
 
 **P0**
 * Fragmentation *trend* per volume from history, with a small sparkline.
-* Per-volume "last fragmented %" persisted and shown on the dashboard without re-analysis.
 
 **P1**
 * Sector-level free-space map using `FSCTL_GET_VOLUME_BITMAP` through a tiny helper invoked

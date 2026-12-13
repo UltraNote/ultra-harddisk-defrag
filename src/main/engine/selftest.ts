@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createPaths, ensureDirs } from './runtime'
 import { Store } from './store'
+import { automationBlockReason, eligibleVolume } from './automation'
 import {
   buildCommand,
   engineInfo,
@@ -19,7 +20,7 @@ import {
 } from './defrag'
 import { diskHealth, listVolumes, trimState } from './volumes'
 import { scanLargeFiles } from './libraries'
-import type { DefragJob } from '../../shared/types'
+import { DEFAULT_SETTINGS, type DefragJob } from '../../shared/types'
 
 let passed = 0
 let failed = 0
@@ -238,8 +239,13 @@ async function main(): Promise<void> {
   await store.addHistory({ ...successful, id: 'h4', action: 'analyze' })
   check('only completed real operations count in their respective categories', store.stats().optimizations === 1 && store.stats().analyzedVolumes === 1)
 
-  store.recordVolume('C:', 'optimize', 1)
+  const analysis: DefragJob = { ...dry, dryRun: false, statsAfter: parsed.stats }
+  store.recordVolumeResult('C:', { ...analysis, action: 'optimize' }, 'optimize')
   check('per-volume memory is recorded', store.volumeState().C?.lastAction === 'optimize')
+  const cachedVolume = 'test-volume-with-stable-id'
+  store.recordVolumeResult(cachedVolume, analysis, 'Analyze')
+  store.recordVolumeResult(cachedVolume, { ...analysis, action: 'optimize', dryRun: true, statsAfter: null }, 'Optimize')
+  store.recordVolumeResult(cachedVolume, { ...analysis, action: 'optimize', state: 'failed', statsAfter: null }, 'Optimize')
   const firstSave = store.updateSettings({ autoDefrag: { thresholdPercent: 15 } })
   const secondSave = store.updateSettings({ scheduled: { hour: 7 } })
   await Promise.all([firstSave, secondSave])
@@ -252,6 +258,30 @@ async function main(): Promise<void> {
   check('rapid settings saves preserve both changes on disk', reopened.settings().scheduled.hour === 7 && reopened.settings().autoDefrag.thresholdPercent === 15)
   check('log clearing cannot be overwritten by an earlier log write', reopened.getLogs().length === 0)
   check('automation run tracking survives restarts', reopened.automationState().scheduledDay === '2026-11-26' && reopened.automationState().autoAt === 123456789)
+  const remembered = reopened.volumeState()[cachedVolume]
+  check('fragmentation and its timestamp survive restart without marking the volume optimized',
+    remembered?.fragmentation?.totalFragmentedSpacePercent === 6 &&
+    remembered.fragmentation.analyzedAt === analysis.statsAfter?.analyzedAt && !remembered.lastOptimizedAt)
+  reopened.recordVolumeResult(cachedVolume, { ...analysis, action: 'optimize', statsAfter: null }, 'Optimize')
+  check('a real optimization without a new report clears the previous percentage',
+    reopened.volumeState()[cachedVolume].fragmentation === null && !!reopened.volumeState()[cachedVolume].lastOptimizedAt)
+  await reopened.flush()
+
+  const automation = structuredClone(DEFAULT_SETTINGS)
+  const idle = { onBattery: false, idleSeconds: automation.autoDefrag.idleMinutes * 60, processes: null }
+  check('idle work is allowed at the configured threshold', automationBlockReason('idle', automation, idle) === null)
+  check('idle work stops starting jobs after user input', automationBlockReason('idle', automation, { ...idle, idleSeconds: 0 }) !== null)
+  check('battery guard stops idle work from starting another job', automationBlockReason('idle', automation, { ...idle, onBattery: true }) !== null)
+  automation.scheduled.enabled = true
+  check('scheduled work does not require idle time', automationBlockReason('scheduled', automation, { ...idle, idleSeconds: 0 }) === null)
+  automation.silentMode = { enabled: true, programs: ['C:\\Games\\Example.EXE'] }
+  check('silent mode matches a running program by name', automationBlockReason('scheduled', automation, { ...idle, processes: 'System\r\nexample' }) !== null)
+  check('silent mode blocks automation when Windows cannot check processes', automationBlockReason('scheduled', automation, idle) !== null)
+  check('silent mode allows work once the listed program exits', automationBlockReason('scheduled', automation, { ...idle, processes: 'System' }) === null)
+  if (systemVolume?.letter) {
+    automation.defrag.excludeList = [`${systemVolume.letter.toLowerCase()}: `]
+    check('current exclusions stop queued jobs for that volume', !eligibleVolume(systemVolume, automation))
+  }
 
   console.log(lines.join('\n'))
   console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`)

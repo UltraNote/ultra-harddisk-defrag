@@ -3,12 +3,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createPaths, ensureDirs, nowIso } from './engine/runtime'
+import { createPaths, ensureDirs } from './engine/runtime'
 import { Store } from './engine/store'
+import { automationBlockReason, eligibleVolume, type AutomationMode } from './engine/automation'
 import { DefragRunner, ACTION_LABELS, engineInfo } from './engine/defrag'
 import { diskHealth, listVolumes } from './engine/volumes'
 import { detectLibraries, scanLargeFiles } from './engine/libraries'
-import { isElevated, powershell, run, runPowerShell, systemExecutable } from './engine/shell'
+import { isElevated, run, runPowerShell, systemExecutable } from './engine/shell'
 import {
   DEFAULT_SETTINGS,
   type ActionCenterIssue,
@@ -47,7 +48,6 @@ let batchRunning = false
 let batchCancelled = false
 type PowerAction = NonNullable<AppStatus['pendingPowerAction']>['action']
 let pendingPowerAction: { action: PowerAction; dueAt: number; timer: NodeJS.Timeout } | null = null
-let silentCache = { at: 0, active: false }
 let volumesRefreshedAt = 0
 let warnedDisks = new Set<string>()
 let volumeRefresh: Promise<void> | null = null
@@ -105,17 +105,14 @@ async function refreshVolumes(force = false): Promise<void> {
 async function loadVolumes(): Promise<void> {
   const fresh = await listVolumes()
   const nextHealth = await diskHealth(fresh)
-  const previous = new Map(volumes.map((v) => [v.id, v.fragmentation]))
   const memory = store.volumeState()
   for (const volume of fresh) {
     if (!volume.letter) continue
-    const record = memory[volume.id] ?? memory[volume.letter]
-    if (record) {
-      volume.lastOptimizedAt = record.lastOptimizedAt
-      volume.lastAction = record.lastAction
-    }
-    const memo = previous.get(volume.id)
-    if (memo) volume.fragmentation = memo
+    const record = memory[volume.id]
+    const legacy = memory[volume.letter]
+    volume.lastOptimizedAt = record?.lastOptimizedAt ?? legacy?.lastOptimizedAt ?? null
+    volume.lastAction = record?.lastAction ?? legacy?.lastAction ?? null
+    volume.fragmentation = record?.fragmentation ?? null
     if (volume.fileSystem.toUpperCase() === 'NTFS' && volume.mediaType === 'SSD') volume.trimSupported = nextHealth.trimEnabled
   }
   volumes = fresh
@@ -253,22 +250,20 @@ async function emitStatus(): Promise<void> {
   broadcast('ultra:status', await appStatus())
 }
 
-function applyVolumeResult(job: DefragJob): void {
-  if (job.state !== 'completed' || job.dryRun) return
-  const volume = findVolume(job.volume)
-  if (!volume) return
-  if (job.statsAfter) volume.fragmentation = job.statsAfter
-  if (job.action !== 'analyze') {
-    if (!job.statsAfter) volume.fragmentation = null
-    volume.lastOptimizedAt = job.finishedAt ?? nowIso()
-    volume.lastAction = ACTION_LABELS[job.action]
-    store.recordVolume(volume.id, volume.lastAction, job.statsAfter?.totalFragmentedSpacePercent ?? null)
-  }
+function applyVolumeResult(job: DefragJob, volumeId: string | undefined): void {
+  if (!volumeId) return
+  const record = store.recordVolumeResult(volumeId, job, ACTION_LABELS[job.action])
+  const volume = volumes.find((candidate) => candidate.id === volumeId)
+  if (!record || !volume) return
+  volume.fragmentation = record.fragmentation ?? null
+  volume.lastOptimizedAt = record.lastOptimizedAt ?? volume.lastOptimizedAt
+  volume.lastAction = record.lastAction ?? volume.lastAction
 }
 
 function findVolume(identifier: string): VolumeInfo | undefined {
-  const key = identifier.replace(/\\$/, '').toUpperCase()
-  return volumes.find((volume) => (volume.letter && `${volume.letter}:` === key) || volume.id.replace(/\\$/, '').toUpperCase() === key)
+  const key = identifier.trim().replace(/[\\/]$/, '').toUpperCase()
+  const drive = key.replace(/:$/, '')
+  return volumes.find((volume) => volume.letter === drive || volume.id.replace(/\\$/, '').toUpperCase() === key)
 }
 
 function armPowerAction(action: PowerAction, delaySeconds: number): void {
@@ -308,21 +303,31 @@ async function executePowerAction(action: PowerAction): Promise<void> {
   }
 }
 
-async function silentModeActive(): Promise<boolean> {
-  const settings = store.settings()
-  if (!settings.silentMode.enabled) return false
-  if (Date.now() - silentCache.at < 20_000) return silentCache.active
-  const processes = await powershell('Get-Process | Select-Object -ExpandProperty ProcessName -Unique', 20_000)
-  const running = new Set(processes.split(/\r?\n/).map((line) => line.trim().toLowerCase()).filter(Boolean))
-  const active = settings.silentMode.programs.some((program) => {
-    const name = path.basename(program).replace(/\.exe$/i, '').toLowerCase()
-    return running.has(name)
-  })
-  silentCache = { at: Date.now(), active }
-  return active
+interface AutomationBatch {
+  mode: AutomationMode
+  volumeIds: Map<string, string>
+  onStart?: () => void
 }
 
-async function startQueued(requests: DefragRequest[], scheduledShutdown = false, notifyEach = true): Promise<DefragJob[]> {
+async function checkAutomation(mode: AutomationMode): Promise<string | null> {
+  const initial = store.settings()
+  let processes: string | null = null
+  if (initial.silentMode.enabled && initial.silentMode.programs.length) {
+    const result = await runPowerShell('Get-Process -ErrorAction Stop | Select-Object -ExpandProperty ProcessName -Unique', 20_000)
+    if (result.ok) processes = result.stdout
+  }
+  const settings = store.settings()
+  return automationBlockReason(mode, settings, {
+    onBattery: powerMonitor.isOnBatteryPower(),
+    idleSeconds: powerMonitor.getSystemIdleTime(),
+    processes
+  })
+}
+
+async function startQueued(
+  requests: DefragRequest[],
+  options: { automation?: AutomationBatch; scheduledShutdown?: boolean } = {}
+): Promise<DefragJob[]> {
   if (batchRunning) throw new Error('A disk operation is already running.')
   if (!Array.isArray(requests) || requests.some((request) => !request || typeof request.volume !== 'string' ||
       (request.dryRun !== undefined && typeof request.dryRun !== 'boolean') ||
@@ -332,20 +337,35 @@ async function startQueued(requests: DefragRequest[], scheduledShutdown = false,
   batchRunning = true
   batchCancelled = false
   const realWork = requests.some((request) => !request.dryRun)
-  if (realWork) cancelPowerAction()
   const jobs: DefragJob[] = []
   try {
     for (const request of requests) {
       if (batchCancelled || quitting) break
+      const blocked = options.automation ? await checkAutomation(options.automation.mode) : null
+      if (batchCancelled || quitting) break
+      const volume = findVolume(request.volume)
+      if (options.automation) {
+        const volumeChanged = !volume || volume.id !== options.automation.volumeIds.get(request.volume) || !eligibleVolume(volume, store.settings())
+        const reason = blocked ?? (volumeChanged ? `Volume ${request.volume} changed or is excluded.` : null)
+        if (reason) {
+          if (jobs.length > 0) store.addLog('schedule', 'info', 'Stopped starting automatic operations', reason)
+          break
+        }
+      }
+      if (jobs.length === 0) {
+        if (realWork) cancelPowerAction()
+        options.automation?.onStart?.()
+      }
       const job = await runner.run(request)
+      applyVolumeResult(job, volume?.id)
       jobs.push(job)
-      if (notifyEach && !job.dryRun && job.action !== 'analyze' && job.state === 'completed' && store.settings().notifications.optimizeComplete) {
+      if (!options.automation && !job.dryRun && job.action !== 'analyze' && job.state === 'completed' && store.settings().notifications.optimizeComplete) {
         notify(`${ACTION_LABELS[job.action]} finished`, `${job.volume} completed`)
       }
     }
     if (realWork && !quitting && !batchCancelled && jobs.length === requests.length && jobs.every((job) => job.state === 'completed') && jobs.some((job) => !job.dryRun && job.action !== 'analyze')) {
       const { action, delaySeconds } = store.settings().afterTask
-      if (scheduledShutdown) armPowerAction('shutdown', 60)
+      if (options.scheduledShutdown && store.settings().scheduled.shutdownAfter) armPowerAction('shutdown', 60)
       else if (action !== 'none') armPowerAction(action, delaySeconds)
     }
     return jobs
@@ -368,23 +388,12 @@ async function tickScheduler(): Promise<void> {
 async function runScheduledWork(): Promise<void> {
   const settings = store.settings()
   if (!settings.scheduled.enabled && !settings.autoDefrag.enabled) return
-  const onBattery = powerMonitor.isOnBatteryPower?.() ?? false
-  if (onBattery && settings.defrag.batteryGuard) return
-  if (await silentModeActive()) return
-  if (batchRunning || quitting) return
-
-  const excluded = new Set(settings.defrag.excludeList.map((letter) => letter.trim().slice(0, 1).toUpperCase()))
-  const fixed = volumes.filter(
-    (v) =>
-      v.kind === 'fixed' &&
-      v.fileSystem.toUpperCase() === 'NTFS' &&
-      !!v.letter &&
-      !excluded.has(v.letter.toUpperCase())
-  )
+  const fixed = volumes.filter((volume) => eligibleVolume(volume, settings))
   if (!fixed.length) return
+  const volumeIds = new Map(fixed.map((volume) => [`${volume.letter}:`, volume.id]))
   const requestFor = (volume: VolumeInfo, action: DefragAction): DefragRequest => ({
     action: action === 'analyze' ? action : volume.mediaType === 'SSD' ? 'retrim' : action === 'traditional' && volume.mediaType !== 'HDD' ? 'optimize' : action,
-    volume: volume.letter!
+    volume: `${volume.letter}:`
   })
 
   // Scheduled defrag
@@ -399,10 +408,14 @@ async function runScheduledWork(): Promise<void> {
           ? now.getDay() === settings.scheduled.weekday
           : now.getDate() === settings.scheduled.dayOfMonth
     if (matchesTime && matchesCadence && store.automationState().scheduledDay !== dayKey) {
-      store.markAutomationRun({ scheduledDay: dayKey })
-      store.addLog('schedule', 'info', 'Scheduled defrag started', `${settings.scheduled.action} on ${fixed.map((v) => v.letter).join(', ')}`)
-      const jobs = await startQueued(fixed.map((volume) => requestFor(volume, settings.scheduled.action)), settings.scheduled.shutdownAfter, false)
-      if (settings.scheduled.notify && settings.general.trayNotifications) {
+      const jobs = await startQueued(fixed.map((volume) => requestFor(volume, settings.scheduled.action)), {
+        scheduledShutdown: settings.scheduled.shutdownAfter,
+        automation: { mode: 'scheduled', volumeIds, onStart: () => {
+          store.markAutomationRun({ scheduledDay: dayKey })
+          store.addLog('schedule', 'info', 'Scheduled defrag started', `${settings.scheduled.action} on ${fixed.map((v) => v.letter).join(', ')}`)
+        } }
+      })
+      if (jobs.length && settings.scheduled.notify && settings.general.trayNotifications) {
         notify('Scheduled defrag finished', `${jobs.filter((j) => j.state === 'completed').length}/${fixed.length} volume(s) completed`)
       }
       return
@@ -414,19 +427,23 @@ async function runScheduledWork(): Promise<void> {
     const idleSeconds = powerMonitor.getSystemIdleTime()
     if (idleSeconds < settings.autoDefrag.idleMinutes * 60) return
     if (Date.now() - store.automationState().autoAt < 6 * 3_600_000) return
-    store.markAutomationRun({ autoAt: Date.now() })
-    const analyses = await startQueued(fixed.map((volume) => requestFor(volume, 'analyze')), false, false)
-    if (batchCancelled || batchRunning || quitting) return
+    const analyses = await startQueued(fixed.map((volume) => requestFor(volume, 'analyze')), {
+      automation: { mode: 'idle', volumeIds, onStart: () => store.markAutomationRun({ autoAt: Date.now() }) }
+    })
+    if (analyses.length !== fixed.length || batchCancelled || batchRunning || quitting) return
+    const current = store.settings()
     const targets = analyses
-      .filter((job) => job.state === 'completed' && (job.statsAfter?.totalFragmentedSpacePercent ?? 0) >= settings.autoDefrag.thresholdPercent)
+      .filter((job) => job.state === 'completed' && (job.statsAfter?.totalFragmentedSpacePercent ?? 0) >= current.autoDefrag.thresholdPercent)
       .flatMap((job) => {
         const volume = findVolume(job.volume)
-        return volume ? [requestFor(volume, settings.autoDefrag.action)] : []
+        return volume ? [requestFor(volume, current.autoDefrag.action)] : []
       })
     if (targets.length) {
-      store.addLog('schedule', 'info', 'Auto Defrag', `${targets.map((target) => target.volume).join(', ')} at or above ${settings.autoDefrag.thresholdPercent}%`)
-      const jobs = await startQueued(targets, false, false)
-      if (settings.autoDefrag.notify && settings.general.trayNotifications) notify('Auto Defrag finished', `${jobs.filter((j) => j.state === 'completed').length}/${targets.length} volume(s) optimized`)
+      const jobs = await startQueued(targets, {
+        automation: { mode: 'idle', volumeIds, onStart: () =>
+          store.addLog('schedule', 'info', 'Auto Defrag', `${targets.map((target) => target.volume).join(', ')} at or above ${current.autoDefrag.thresholdPercent}%`) }
+      })
+      if (jobs.length && current.autoDefrag.notify && current.general.trayNotifications) notify('Auto Defrag finished', `${jobs.filter((j) => j.state === 'completed').length}/${targets.length} volume(s) optimized`)
     }
   }
 }
@@ -544,7 +561,6 @@ function applySettingsChange(before: Settings, next: Settings): void {
   }
   if (before.afterTask.action !== next.afterTask.action || before.afterTask.delaySeconds !== next.afterTask.delaySeconds ||
       (before.scheduled.shutdownAfter && !next.scheduled.shutdownAfter)) cancelPowerAction()
-  silentCache = { at: 0, active: false }
 }
 
 function registerIpc(): void {
@@ -691,9 +707,8 @@ async function bootstrap(): Promise<void> {
     },
     mediaForVolume: (volume) => findVolume(volume)?.mediaType ?? 'Unknown',
     onLog: (channel, level, message, detail) => store.addLog(channel, level, message, detail),
-    onFinished: (job, history: OptimizeHistoryEntry) => {
+    onFinished: (_job, history: OptimizeHistoryEntry) => {
       void store.addHistory(history)
-      applyVolumeResult(job)
     }
   })
 

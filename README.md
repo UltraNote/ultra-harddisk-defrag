@@ -91,7 +91,7 @@ Full details, including the installer verification cycle, in
 | Suite | Result |
 | --- | --- |
 | `npm run typecheck` | clean (node + web) |
-| `npm test` | 40 engine checks passed |
+| `npm test` | 50 engine checks passed |
 | `npm run test:desktop` | 71 IPC and 9 window checks passed per build. UAC and the native file picker require manual verification. |
 | Installer | Silent install, desktop tests, and removal verified |
 | `npm audit` | 0 known vulnerabilities reported |

@@ -5,6 +5,11 @@ earned by passing the gates in `docs/ROADMAP.md`.
 
 ## Unreleased
 
+* Keep each volume's latest fragmentation report across app restarts and show its date.
+* Recheck idle time, battery power, silent mode, and volume eligibility before automatic
+  operations. Present missing dashboard measurements as unavailable.
+* Update Windows build dependencies to patched versions of cross-spawn, minimatch, and tar.
+
 * Apply media-aware commands across manual, batch, and scheduled runs. Optimize uses TRIM
   on detected SSDs. Traditional defrag and targeted files require a detected HDD.
 * Keep dry runs out of optimization totals, volume state, and after-task power actions.

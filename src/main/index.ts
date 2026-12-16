@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, Tray } from 'electron'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { version } from '../../package.json'
 import { createPaths, ensureDirs } from './engine/runtime'
 import { Store } from './engine/store'
 import { automationBlockReason, eligibleVolume, type AutomationMode } from './engine/automation'
@@ -49,23 +50,15 @@ let batchCancelled = false
 type PowerAction = NonNullable<AppStatus['pendingPowerAction']>['action']
 let pendingPowerAction: { action: PowerAction; dueAt: number; timer: NodeJS.Timeout } | null = null
 let volumesRefreshedAt = 0
+let healthRefreshedAt = 0
 let warnedDisks = new Set<string>()
 let volumeRefresh: Promise<void> | null = null
+let healthRefresh: Promise<void> | null = null
+let largeFileScan: AbortController | null = null
 const APP_ID = 'work.selman.ultra-harddisk-defrag'
 
 function broadcast(channel: string, payload: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
-}
-
-/** Unpackaged runs report Electron's version; read the real one from package.json. */
-function appVersion(): string {
-  if (app.isPackaged) return app.getVersion()
-  try {
-    const pkg = JSON.parse(readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8')) as { version?: string }
-    return pkg.version ?? '1.0.0'
-  } catch {
-    return '1.0.0'
-  }
 }
 
 /** build/ is not packed into the asar, so the packaged build reads the copied resource. */
@@ -104,7 +97,6 @@ async function refreshVolumes(force = false): Promise<void> {
 
 async function loadVolumes(): Promise<void> {
   const fresh = await listVolumes()
-  const nextHealth = await diskHealth(fresh)
   const memory = store.volumeState()
   for (const volume of fresh) {
     if (!volume.letter) continue
@@ -113,11 +105,29 @@ async function loadVolumes(): Promise<void> {
     volume.lastOptimizedAt = record?.lastOptimizedAt ?? legacy?.lastOptimizedAt ?? null
     volume.lastAction = record?.lastAction ?? legacy?.lastAction ?? null
     volume.fragmentation = record?.fragmentation ?? null
-    if (volume.fileSystem.toUpperCase() === 'NTFS' && volume.mediaType === 'SSD') volume.trimSupported = nextHealth.trimEnabled
+    if (volume.fileSystem.toUpperCase() === 'NTFS' && volume.mediaType === 'SSD') volume.trimSupported = health?.trimEnabled ?? null
   }
+  const topology = (items: VolumeInfo[]): string =>
+    JSON.stringify(items.map((volume) => [volume.id, volume.letter, volume.physicalDeviceId]))
+  if (topology(volumes) !== topology(fresh)) healthRefreshedAt = 0
   volumes = fresh
-  health = nextHealth
   volumesRefreshedAt = Date.now()
+}
+
+async function refreshHealth(force = false): Promise<void> {
+  if (healthRefresh) return healthRefresh
+  if (!force && health && Date.now() - healthRefreshedAt < 5 * 60_000) return
+  healthRefresh = loadHealth().finally(() => { healthRefresh = null })
+  return healthRefresh
+}
+
+async function loadHealth(): Promise<void> {
+  const measuredVolumes = volumes
+  health = await diskHealth(measuredVolumes, env.elevated)
+  healthRefreshedAt = measuredVolumes === volumes ? Date.now() : 0
+  for (const volume of volumes) {
+    if (volume.fileSystem.toUpperCase() === 'NTFS' && volume.mediaType === 'SSD') volume.trimSupported = health.trimEnabled
+  }
   const diskIssues = actionCenterIssues().filter((issue) => issue.id.startsWith('health-'))
   if (store.settings().notifications.healthWarning) {
     for (const issue of diskIssues) {
@@ -125,6 +135,17 @@ async function loadVolumes(): Promise<void> {
     }
     warnedDisks = new Set(diskIssues.map((issue) => issue.title))
   }
+}
+
+async function refreshStorage(force = false): Promise<void> {
+  await refreshVolumes(force)
+  await refreshHealth(force)
+}
+
+function refreshStorageInBackground(): void {
+  if (quitting) return
+  void refreshStorage().then(emitStatus).catch((err: unknown) =>
+    store.addLog('health', 'error', 'Unable to refresh storage', String(err)))
 }
 
 function scheduledNextRun(): string | null {
@@ -228,7 +249,7 @@ function actionCenterIssues(): ActionCenterIssue[] {
 async function appStatus(): Promise<AppStatus> {
   const history = store.historyEntries()
   return {
-    appVersion: appVersion(),
+    appVersion: version,
     host: env.host,
     os: env.os,
     elevated: env.elevated,
@@ -387,7 +408,20 @@ async function tickScheduler(): Promise<void> {
 
 async function runScheduledWork(): Promise<void> {
   const settings = store.settings()
-  if (!settings.scheduled.enabled && !settings.autoDefrag.enabled) return
+  const now = new Date()
+  const dayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
+  const schedule = settings.scheduled
+  const scheduledToday = schedule.cadence === 'daily' ||
+    (schedule.cadence === 'weekly' ? now.getDay() === schedule.weekday : now.getDate() === schedule.dayOfMonth)
+  const due = schedule.enabled && scheduledToday && store.automationState().scheduledDay !== dayKey &&
+    now.getHours() === schedule.hour && now.getMinutes() === schedule.minute
+  const idle = settings.autoDefrag.enabled &&
+    powerMonitor.getSystemIdleTime() >= settings.autoDefrag.idleMinutes * 60 &&
+    Date.now() - store.automationState().autoAt >= 6 * 3_600_000
+  if ((!due && !idle) || (settings.defrag.batteryGuard && powerMonitor.isOnBatteryPower())) return
+
+  await refreshVolumes()
+  if (batchRunning || quitting || store.settings() !== settings) return
   const fixed = volumes.filter((volume) => eligibleVolume(volume, settings))
   if (!fixed.length) return
   const volumeIds = new Map(fixed.map((volume) => [`${volume.letter}:`, volume.id]))
@@ -396,37 +430,22 @@ async function runScheduledWork(): Promise<void> {
     volume: `${volume.letter}:`
   })
 
-  // Scheduled defrag
-  if (settings.scheduled.enabled) {
-    const now = new Date()
-    const dayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
-    const matchesTime = now.getHours() === settings.scheduled.hour && now.getMinutes() === settings.scheduled.minute
-    const matchesCadence =
-      settings.scheduled.cadence === 'daily'
-        ? true
-        : settings.scheduled.cadence === 'weekly'
-          ? now.getDay() === settings.scheduled.weekday
-          : now.getDate() === settings.scheduled.dayOfMonth
-    if (matchesTime && matchesCadence && store.automationState().scheduledDay !== dayKey) {
-      const jobs = await startQueued(fixed.map((volume) => requestFor(volume, settings.scheduled.action)), {
-        scheduledShutdown: settings.scheduled.shutdownAfter,
-        automation: { mode: 'scheduled', volumeIds, onStart: () => {
-          store.markAutomationRun({ scheduledDay: dayKey })
-          store.addLog('schedule', 'info', 'Scheduled defrag started', `${settings.scheduled.action} on ${fixed.map((v) => v.letter).join(', ')}`)
-        } }
-      })
-      if (jobs.length && settings.scheduled.notify && settings.general.trayNotifications) {
-        notify('Scheduled defrag finished', `${jobs.filter((j) => j.state === 'completed').length}/${fixed.length} volume(s) completed`)
-      }
-      return
+  if (due) {
+    const jobs = await startQueued(fixed.map((volume) => requestFor(volume, schedule.action)), {
+      scheduledShutdown: schedule.shutdownAfter,
+      automation: { mode: 'scheduled', volumeIds, onStart: () => {
+        store.markAutomationRun({ scheduledDay: dayKey })
+        store.addLog('schedule', 'info', 'Scheduled defrag started', `${schedule.action} on ${fixed.map((v) => v.letter).join(', ')}`)
+      } }
+    })
+    if (jobs.length && schedule.notify && settings.general.trayNotifications) {
+      notify('Scheduled defrag finished', `${jobs.filter((j) => j.state === 'completed').length}/${fixed.length} volume(s) completed`)
     }
+    return
   }
 
   // Auto defrag while idle: analyze, then optimize anything above the threshold.
-  if (settings.autoDefrag.enabled) {
-    const idleSeconds = powerMonitor.getSystemIdleTime()
-    if (idleSeconds < settings.autoDefrag.idleMinutes * 60) return
-    if (Date.now() - store.automationState().autoAt < 6 * 3_600_000) return
+  if (idle) {
     const analyses = await startQueued(fixed.map((volume) => requestFor(volume, 'analyze')), {
       automation: { mode: 'idle', volumeIds, onStart: () => store.markAutomationRun({ autoAt: Date.now() }) }
     })
@@ -448,18 +467,30 @@ async function runScheduledWork(): Promise<void> {
   }
 }
 
-function createWindow(): void {
+function openWindow(page?: 'defrag'): void {
+  if (quitting || !tray) return
+  if (!mainWindow) {
+    createWindow(page)
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+  if (page) broadcast('ultra:navigate', page)
+}
+
+function createWindow(page?: 'defrag'): void {
   // Never open larger than the work area — a 1280x720 display must still see every row.
   const work = screen.getPrimaryDisplay().workAreaSize
   mainWindow = new BrowserWindow({
-    width: Math.min(1280, work.width),
-    height: Math.min(820, work.height),
+    width: Math.min(1180, work.width),
+    height: Math.min(780, work.height),
     minWidth: Math.min(1060, work.width),
     minHeight: Math.min(620, work.height),
     show: false,
     frame: false,
     backgroundColor: '#0a0b0f',
-    title: 'Ultra Harddisk Defrag 1.0',
+    title: `Ultra Harddisk Defrag ${version}`,
     icon: nativeIcon().isEmpty() ? undefined : nativeIcon(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -471,13 +502,11 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())
-  mainWindow.on('close', (event) => {
-    if (store.settings().general.minimizeToTray && !quitting) {
-      event.preventDefault()
-      mainWindow?.hide()
-    }
+  mainWindow.on('show', refreshStorageInBackground)
+  mainWindow.on('closed', () => {
+    mainWindow = null
+    largeFileScan?.abort()
   })
-  mainWindow.on('closed', () => { mainWindow = null })
 
   const rendererPath = path.join(__dirname, '../renderer/index.html')
   const devUrl = isDev ? process.env.ELECTRON_RENDERER_URL : undefined
@@ -491,37 +520,33 @@ function createWindow(): void {
     if (/^https:\/\//i.test(url)) void shell.openExternal(url).catch(console.error)
     return { action: 'deny' }
   })
+  if (page) rendererUrl.searchParams.set('page', page)
   if (devUrl) void mainWindow.loadURL(rendererUrl.href)
-  else void mainWindow.loadFile(rendererPath)
+  else void mainWindow.loadFile(rendererPath, page ? { query: { page } } : {})
 }
 
 function createTray(): void {
   tray = new Tray(nativeIcon())
-  tray.setToolTip('Ultra Harddisk Defrag 1.0')
+  tray.setToolTip(`Ultra Harddisk Defrag ${version}`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Ultra Harddisk Defrag 1.0', enabled: false },
+      { label: `Ultra Harddisk Defrag ${version}`, enabled: false },
       { type: 'separator' },
       {
         label: 'Open',
-        click: () => {
-          mainWindow?.show()
-          mainWindow?.focus()
-        }
+        click: () => openWindow()
       },
       {
         label: 'Analyze all volumes',
         click: () => {
-          mainWindow?.show()
-          broadcast('ultra:navigate', 'defrag')
+          openWindow('defrag')
           if (!batchRunning) void startQueued(volumes.filter((v) => v.letter && v.kind === 'fixed').map((v) => ({ action: 'analyze', volume: v.letter! })))
         }
       },
       {
         label: 'Optimize all volumes',
         click: () => {
-          mainWindow?.show()
-          broadcast('ultra:navigate', 'defrag')
+          openWindow('defrag')
           if (!batchRunning) void startQueued(volumes.filter((v) => v.letter && v.kind === 'fixed').map((v) => ({ action: 'optimize', volume: v.letter! })))
         }
       },
@@ -530,10 +555,7 @@ function createTray(): void {
       { label: 'Exit', click: () => app.quit() }
     ])
   )
-  tray.on('double-click', () => {
-    mainWindow?.show()
-    mainWindow?.focus()
-  })
+  tray.on('double-click', () => openWindow())
 }
 
 async function relaunchElevated(): Promise<{ ok: boolean; message: string }> {
@@ -583,8 +605,7 @@ function registerIpc(): void {
 
   handle('ultra:status', () => appStatus())
   handle('ultra:volumes:refresh', async () => {
-    await detectEnv()
-    await refreshVolumes(true)
+    await refreshStorage(true)
     await emitStatus()
     return appStatus()
   })
@@ -617,7 +638,8 @@ function registerIpc(): void {
   handle('ultra:history', () => store.historyEntries())
 
   handle('ultra:health', async () => {
-    health = await diskHealth(volumes)
+    await refreshStorage(true)
+    await emitStatus()
     return health
   })
   handle('ultra:libraries', async () => detectLibraries(volumes, store.libraries()))
@@ -630,10 +652,24 @@ function registerIpc(): void {
     return store.libraries()
   })
   handle('ultra:largefiles', async (_e, options: { volume?: string; root?: string; minSizeMb: number; limit: number }) => {
-    const result = await scanLargeFiles(options)
-    const where = options.root ?? options.volume ?? 'C:'
-    store.addLog('analyze', 'info', `Large-file scan on ${where}`, `${result.files.length} file(s) ≥ ${options.minSizeMb} MB, ${result.scannedFiles} scanned${result.truncated ? ' (time budget reached)' : ''}`)
-    return result.files
+    if (largeFileScan) throw new Error('A large-file scan is already running.')
+    const { volume, root, minSizeMb, limit } = options
+    const controller = new AbortController()
+    largeFileScan = controller
+    try {
+      const result = await scanLargeFiles({ volume, root, minSizeMb, limit }, controller.signal)
+      const where = root ?? volume ?? process.env.SystemDrive ?? 'C:'
+      const reason = result.cancelled ? ' (cancelled)' : result.truncated ? ' (time limit reached)' : ''
+      store.addLog('analyze', 'info', `Large-file scan on ${where}`, `${result.files.length} file(s) ≥ ${minSizeMb} MB, ${result.scannedFiles} scanned${reason}`)
+      return result
+    } finally {
+      largeFileScan = null
+    }
+  })
+  handle('ultra:largefiles:cancel', () => {
+    if (!largeFileScan) return false
+    largeFileScan.abort()
+    return true
   })
   handle('ultra:files:defrag', async (_event, volume: string, files: string[], dryRun?: boolean) =>
     (await startQueued([{ action: 'files', volume, files, dryRun }]))[0])
@@ -665,7 +701,12 @@ function registerIpc(): void {
     return { fixed, issues: issues.length }
   })
 
-  handle('ultra:logs', (_e, channel?: LogEntry['channel']) => store.getLogs(channel))
+  handle('ultra:logs', (_e, channel?: LogEntry['channel'], limit?: number) => {
+    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 5000)) {
+      throw new Error('Choose a log limit between 1 and 5,000.')
+    }
+    return store.getLogs(channel, limit)
+  })
   handle('ultra:logs:clear', () => store.clearLogs())
 
   handle('ultra:relaunch', () => relaunchElevated())
@@ -691,9 +732,7 @@ async function bootstrap(): Promise<void> {
   await ensureDirs(paths)
   store = new Store(paths)
   await store.init()
-  await detectEnv()
-
-  const info = await engineInfo()
+  const [, info] = await Promise.all([detectEnv(), engineInfo()])
   engineAvailable = info.available
   engineText = info.text
 
@@ -712,23 +751,31 @@ async function bootstrap(): Promise<void> {
     }
   })
 
-  await refreshVolumes(true)
+  try {
+    await refreshStorage(true)
+  } catch (error) {
+    store.addLog('health', 'error', 'Unable to refresh storage at startup', String(error))
+  }
 
   schedulerTimer = setInterval(() => {
     void tickScheduler().catch((err: unknown) => store.addLog('schedule', 'error', 'Scheduler tick failed', err instanceof Error ? err.message : String(err)))
   }, 30_000)
   schedulerTimer.unref?.()
-  setTimeout(() => void emitStatus(), 500).unref?.()
-
   registerIpc()
   createWindow()
   createTray()
   await emitStatus()
 
+  powerMonitor.on('on-ac', () => void emitStatus())
+  powerMonitor.on('on-battery', () => void emitStatus())
+  powerMonitor.on('resume', refreshStorageInBackground)
+
   refreshTimer = setInterval(() => {
-    void refreshVolumes().then(emitStatus).catch((err: unknown) =>
-      store.addLog('health', 'error', 'Unable to refresh volumes', String(err)))
-  }, 60_000)
+    if ((mainWindow?.isVisible() && !mainWindow.isMinimized()) ||
+        (store.settings().notifications.healthWarning && Date.now() - healthRefreshedAt >= 5 * 60_000)) {
+      refreshStorageInBackground()
+    }
+  }, 120_000)
   refreshTimer.unref?.()
 }
 
@@ -751,13 +798,7 @@ async function launch(): Promise<void> {
     return
   }
 
-  app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore()
-      mainWindow.show()
-      mainWindow.focus()
-    }
-  })
+  app.on('second-instance', () => openWindow())
   app.setAppUserModelId(APP_ID)
 
   let readyToQuit = false
@@ -782,10 +823,7 @@ async function launch(): Promise<void> {
 
   await app.whenReady()
   await bootstrap()
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-    else mainWindow?.show()
-  })
+  app.on('activate', () => openWindow())
 }
 
 void launch().catch((error: unknown) => {

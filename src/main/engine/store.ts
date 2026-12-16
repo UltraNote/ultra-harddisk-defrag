@@ -165,8 +165,9 @@ export class Store {
     return entry
   }
 
-  getLogs(channel?: LogEntry['channel']): LogEntry[] {
-    return channel ? this.logs.filter((l) => l.channel === channel) : [...this.logs]
+  getLogs(channel?: LogEntry['channel'], limit?: number): LogEntry[] {
+    const matching = channel ? this.logs.filter((entry) => entry.channel === channel) : this.logs
+    return matching.slice(0, limit)
   }
 
   async clearLogs(): Promise<void> {

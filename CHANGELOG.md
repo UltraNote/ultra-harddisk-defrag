@@ -3,7 +3,14 @@
 All notable changes to Ultra Harddisk Defrag. Format follows Keep a Changelog; versions are
 earned by passing the gates in `docs/ROADMAP.md`.
 
-## Unreleased
+## [1.1.0] — 2026-12-16
+
+* Close to the tray to release window memory while background scheduling continues.
+* Refresh the dashboard when data changes and use a separate cache for slower health checks.
+* Stop a large-file scan and keep the results collected so far. Directory streaming limits
+  the scan's memory use, and the results show whether they are partial.
+* Load recent logs in smaller groups and improve layout at compact window sizes.
+* Update the build toolchain to a patched semver version.
 
 * Keep each volume's latest fragmentation report across app restarts and show its date.
 * Recheck idle time, battery power, silent mode, and volume eligibility before automatic

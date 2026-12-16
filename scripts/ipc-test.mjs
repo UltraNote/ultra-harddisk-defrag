@@ -13,6 +13,7 @@ import path from 'node:path'
 
 const port = Number(process.argv[2] ?? 9333)
 const target = `http://127.0.0.1:${port}/json/list`
+const { version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
 
 let passed = 0
 let failed = 0
@@ -115,7 +116,7 @@ async function main() {
   const required = [
     'getStatus', 'refreshVolumes', 'getSettings', 'saveSettings', 'resetSettings',
     'analyze', 'startJob', 'startJobs', 'cancelJob', 'cancelPowerAction', 'getJob', 'getHistory', 'previewCommand',
-    'getHealth', 'getLibraries', 'addLibrary', 'removeLibrary', 'scanLargeFiles', 'defragFiles',
+    'getHealth', 'getLibraries', 'addLibrary', 'removeLibrary', 'scanLargeFiles', 'cancelLargeFileScan', 'defragFiles',
     'getActionCenter', 'fixAll', 'getLogs', 'clearLogs',
     'relaunchElevated', 'pickFiles', 'openPath', 'showInFolder',
     'windowMinimize', 'windowMaximize', 'windowClose',
@@ -125,7 +126,7 @@ async function main() {
   check(`all ${required.length} API methods are exposed`, missing.length === 0, missing.length ? `missing ${missing.join(', ')}` : `${methods.length} keys`)
 
   const status = await cdp.eval('window.ultra.getStatus()')
-  check('status returns the app version', status.appVersion === '1.0.0', status.appVersion)
+  check('status returns the app version', status.appVersion === version, status.appVersion)
   check('volumes are enumerated', Array.isArray(status.volumes) && status.volumes.length > 0, `${status.volumes.length} volume(s)`)
   check('volumes carry size and free space', status.volumes.every((v) => typeof v.sizeBytes === 'number' && typeof v.freeBytes === 'number'))
   check('a system volume is flagged', status.volumes.some((v) => v.isSystem), status.volumes.find((v) => v.isSystem)?.letter ?? 'none')
@@ -238,7 +239,15 @@ async function main() {
     const bigPath = path.join(fixture, 'large test.bin')
     await fs.writeFile(bigPath, Buffer.alloc(2 * 1024 ** 2))
     const scan = await cdp.eval(`window.ultra.scanLargeFiles({ root: ${JSON.stringify(fixture)}, minSizeMb: 1, limit: 5 })`)
-    check('large-file scan returns the file in the selected folder', scan.length === 1 && scan[0].path.toLowerCase() === bigPath.toLowerCase())
+    check('large-file scan returns the file in the selected folder', scan.files.length === 1 && scan.files[0].path.toLowerCase() === bigPath.toLowerCase())
+    check('completed scan reports the number of files checked', scan.scannedFiles === 1 && !scan.truncated && !scan.cancelled)
+    const stopped = await cdp.eval(`(async () => {
+      const scan = window.ultra.scanLargeFiles({ root: ${JSON.stringify(fixture)}, minSizeMb: 1, limit: 5 })
+      const cancelled = await window.ultra.cancelLargeFileScan()
+      return { cancelled, report: await scan }
+    })()`)
+    check('stopping an active scan reports cancellation', stopped.cancelled && stopped.report.cancelled)
+    check('stopping an idle scan is a no-op', await cdp.eval('window.ultra.cancelLargeFileScan()') === false)
     const manual = await cdp.eval(`window.ultra.addLibrary(${JSON.stringify(fixture)})`)
     check('manual libraries can be added', manual.includes(fixture))
     const removed = await cdp.eval(`window.ultra.removeLibrary(${JSON.stringify(fixture)})`)
@@ -263,6 +272,8 @@ async function main() {
   const logs = await cdp.eval('window.ultra.getLogs()')
   check('operations are logged', Array.isArray(logs) && logs.length > 0, `${logs.length} entries`)
   check('log entries have channels and levels', logs.every((entry) => entry.channel && ['info', 'warn', 'error'].includes(entry.level)))
+  const limitedLogs = await cdp.eval('window.ultra.getLogs(undefined, 2)')
+  check('log requests can limit the results to the most recent entries', limitedLogs.length === 2 && limitedLogs.every((entry, index) => entry.id === logs[index].id))
 
   const optimizeLogs = await cdp.eval("window.ultra.getLogs('optimize')")
   check('logs filter by channel', optimizeLogs.every((entry) => entry.channel === 'optimize'), `${optimizeLogs.length} optimize entries`)
@@ -300,6 +311,9 @@ async function main() {
     return { preview, unchanged: (await window.ultra.getHistory()).length === before }
   })()`)
   check('selecting an operation previews its command without running it', commandSelection.unchanged && /defrag\.exe .+ \/A \/V$/.test(commandSelection.preview), commandSelection.preview)
+  const commandAboveTiles = await cdp.eval(`document.querySelector('.cmd-block').getBoundingClientRect().bottom
+    <= document.querySelector('.action-grid').getBoundingClientRect().top`)
+  check('command preview and run controls come before the operation tiles', commandAboveTiles)
   const volumesAfter = await cdp.eval('window.ultra.refreshVolumes()')
   check('volumes can be refreshed on demand', Array.isArray(volumesAfter.volumes) && volumesAfter.volumes.length > 0)
 

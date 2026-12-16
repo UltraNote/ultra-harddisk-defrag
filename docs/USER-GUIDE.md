@@ -1,4 +1,4 @@
-# Ultra Harddisk Defrag 1.0 — User Guide
+# Ultra Harddisk Defrag 1.1 — User Guide
 
 Everything this program does is done by Windows' own storage optimizer, `defrag.exe`.
 Ultra Harddisk Defrag is the cockpit: it enumerates your disks, explains which operation
@@ -16,13 +16,13 @@ Three packages are produced by the build, all from the same sources:
 
 | Package | Size | What it does |
 | --- | --- | --- |
-| `release/UltraHarddiskDefrag-1.0.0-x64.exe` | 78 MB | **Installer** (NSIS, per-user). Shortcuts, uninstall entry, no Administrator needed to install. |
-| `release/UltraHarddiskDefrag-1.0.0-win-x64.zip` | 107 MB | Portable folder. Unzip anywhere, run `Ultra Harddisk Defrag.exe`. |
+| `release/UltraHarddiskDefrag-1.1.0-x64.exe` | About 116 MiB | **Installer** (NSIS, per-user). Shortcuts, uninstall entry, no Administrator needed to install. |
+| `release/UltraHarddiskDefrag-1.1.0-win-x64.zip` | About 151 MiB | Portable folder. Unzip anywhere, run `Ultra Harddisk Defrag.exe`. |
 | `release/win-unpacked/` | — | The same build, already unpacked (this is what the test suite drives). |
 
 ### Installing with the installer
 
-1. Double-click `UltraHarddiskDefrag-1.0.0-x64.exe`.
+1. Double-click `UltraHarddiskDefrag-1.1.0-x64.exe`.
 2. SmartScreen warns because the binary is unsigned — *More info → Run anyway*.
 3. The assisted wizard offers the per-user target directory (default
    `%LOCALAPPDATA%\Programs\ultra-harddisk-defrag`), then creates a Start-menu shortcut,
@@ -32,15 +32,15 @@ Three packages are produced by the build, all from the same sources:
 Silent install (unattended, no wizard):
 
 ```bat
-UltraHarddiskDefrag-1.0.0-x64.exe /S
-UltraHarddiskDefrag-1.0.0-x64.exe /S /D=C:\Tools\UltraHarddiskDefrag
+UltraHarddiskDefrag-1.1.0-x64.exe /S
+UltraHarddiskDefrag-1.1.0-x64.exe /S /D=C:\Tools\UltraHarddiskDefrag
 ```
 
 `/D=` must be the **last** argument, unquoted, with real backslashes.
 
 ### Uninstalling
 
-*Apps & features → Ultra Harddisk Defrag 1.0 → Uninstall*, or run
+*Apps & features → Ultra Harddisk Defrag 1.1 → Uninstall*, or run
 `"<install dir>\Uninstall Ultra Harddisk Defrag.exe"` (add `/S` for silent). Settings and
 history in `%APPDATA%\Ultra Harddisk Defrag` are kept; delete that folder too for a full
 removal.
@@ -137,9 +137,9 @@ Cancel stops the optimizer process tree, records the run as `cancelled`, and dro
 Finds the biggest files on a volume (or a folder you pick) and defragments just those:
 
 1. Pick a scope (volume chip) or **Pick a folder**.
-2. Choose a threshold: 100 MB, 500 MB, 1 GB or 5 GB.
-3. **Scan** — the walk is bounded by a 25-second budget, so an 8 TB disk never freezes the
-   window. When the budget cuts the walk short, the log entry says so.
+2. Choose a minimum file size of 10 MB, 100 MB, 500 MB, 1 GB or 5 GB.
+3. Select **Scan**. Use **Stop scan** to keep the matches found so far. The results show
+   how many files were checked and indicate when the scan stopped or reached its 25-second budget.
 4. Select files (or **Select all**) → **Defrag selected** → `defrag.exe X: /D /U /File <paths>`.
 
 Files must live on the selected volume; the engine filters cross-volume selections out.
@@ -229,7 +229,7 @@ decision stays listed, and the log records `N of M issues addressed`.
 ### 3.8 Logs
 
 Five channels — `optimize`, `analyze`, `health`, `schedule`, `app` — with level
-(info/warn/error), timestamp, message and detail. Auto-refresh every 5 s. **Clear** empties
+(info/warn/error), timestamp, message and detail. Logs show the most recent 100 entries. Use **Show older entries** as needed. **Clear** empties
 the store. Size is capped by *Settings → Log & storage*.
 
 ### 3.9 Settings

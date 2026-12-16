@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import type { LargeFileEntry, LibraryEntry, MediaType, VolumeInfo } from '../../shared/types'
+import type { LargeFileEntry, LargeFileScan, LibraryEntry, MediaType, VolumeInfo } from '../../shared/types'
 import { normaliseVolume } from './defrag'
 import { run, systemExecutable } from './shell'
 
@@ -77,31 +77,32 @@ async function readEpicLibraries(): Promise<Array<{ name: string; path: string }
   return found
 }
 
-async function directorySize(target: string, deadline: number): Promise<number> {
-  let total = 0
-  const stack = [target]
-  while (stack.length) {
-    if (Date.now() > deadline) break
-    const dir = stack.pop()!
-    let entries
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true })
-    } catch {
-      continue
-    }
-    for (const entry of entries) {
-      if (Date.now() >= deadline) return total
-      const full = path.join(dir, entry.name)
-      try {
-        if (entry.isDirectory()) {
-          if (!SKIP_DIRS.has(entry.name.toLowerCase())) stack.push(full)
-        } else if (entry.isFile()) {
-          total += (await fs.stat(full)).size
-        }
-      } catch {
-        /* unreadable entry */
+async function* walkFiles(folder: string, stop: () => boolean, options: { skipProgramData: boolean; required: boolean }): AsyncGenerator<string> {
+  if (stop()) return
+  try {
+    const directory = await fs.opendir(folder)
+    for await (const entry of directory) {
+      if (stop()) return
+      const target = path.join(folder, entry.name)
+      if (entry.isFile()) {
+        yield target
+      } else if (entry.isDirectory()) {
+        const name = entry.name.toLowerCase()
+        if (SKIP_DIRS.has(name)) continue
+        if (options.skipProgramData && name === 'microsoft' && path.basename(folder).toLowerCase() === 'programdata') continue
+        yield* walkFiles(target, stop, { ...options, required: false })
       }
     }
+  } catch {
+    if (options.required) throw new Error(`Cannot read folder: ${folder}`)
+  }
+}
+
+async function directorySize(target: string, deadline: number): Promise<number> {
+  let total = 0
+  for await (const file of walkFiles(target, () => Date.now() >= deadline, { skipProgramData: false, required: false })) {
+    const stat = await fs.stat(file).catch(() => null)
+    if (stat) total += stat.size
   }
   return total
 }
@@ -155,9 +156,7 @@ export interface LargeFileOptions {
   budgetMs?: number
 }
 
-export async function scanLargeFiles(
-  options: LargeFileOptions
-): Promise<{ files: LargeFileEntry[]; truncated: boolean; scannedFiles: number }> {
+export async function scanLargeFiles(options: LargeFileOptions, signal?: AbortSignal): Promise<LargeFileScan> {
   const { minSizeMb, limit } = options
   if (!Number.isFinite(minSizeMb) || !Number.isInteger(limit) || limit < 1 || limit > 2000) {
     throw new Error('Choose a valid size and a result limit between 1 and 2,000.')
@@ -171,56 +170,29 @@ export async function scanLargeFiles(
   const all: LargeFileEntry[] = []
   let scanned = 0
   let truncated = false
-  const stack = [root]
-
-  walk: while (stack.length) {
-    if (Date.now() >= deadline) {
-      truncated = true
-      break
-    }
-    const dir = stack.pop()!
-    let entries
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true })
-    } catch {
-      if (dir === root) throw new Error(`Cannot read folder: ${root}`)
-      continue
-    }
-    for (const entry of entries) {
-      if (Date.now() >= deadline) {
-        truncated = true
-        break walk
-      }
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name.toLowerCase())) continue
-        if (entry.name.toLowerCase() === 'microsoft' && path.basename(dir).toLowerCase() === 'programdata') continue
-        stack.push(full)
-        continue
-      }
-      if (!entry.isFile()) continue
-      try {
-        const stat = await fs.stat(full)
-        scanned++
-        if (stat.size >= threshold) {
-          all.push({
-            path: full,
-            sizeBytes: stat.size,
-            modifiedAt: stat.mtime.toISOString(),
-            volumeLetter: path.parse(full).root.slice(0, 1).toUpperCase() || null
-          })
-        }
-      } catch {
-        /* locked file */
-      }
-      if (all.length > 4000) {
-        // keep memory bounded but continue counting; sort/trim below
-        all.sort((a, b) => b.sizeBytes - a.sizeBytes)
-        all.length = 2000
-      }
+  const stop = (): boolean => {
+    if (signal?.aborted) return true
+    truncated = Date.now() >= deadline
+    return truncated
+  }
+  const bySize = (a: LargeFileEntry, b: LargeFileEntry): number => b.sizeBytes - a.sizeBytes
+  for await (const file of walkFiles(root, stop, { skipProgramData: true, required: true })) {
+    const stat = await fs.stat(file).catch(() => null)
+    if (stop()) break
+    if (!stat?.isFile()) continue
+    scanned++
+    if (stat.size < threshold) continue
+    all.push({
+      path: file,
+      sizeBytes: stat.size,
+      modifiedAt: stat.mtime.toISOString(),
+      volumeLetter: path.parse(file).root.match(/^([A-Z]):/i)?.[1]?.toUpperCase() ?? null
+    })
+    if (all.length >= 2 * limit) {
+      all.sort(bySize)
+      all.length = limit
     }
   }
 
-  all.sort((a, b) => b.sizeBytes - a.sizeBytes)
-  return { files: all.slice(0, Math.max(1, limit)), truncated, scannedFiles: scanned }
+  return { files: all.sort(bySize).slice(0, limit), truncated, cancelled: signal?.aborted ?? false, scannedFiles: scanned }
 }

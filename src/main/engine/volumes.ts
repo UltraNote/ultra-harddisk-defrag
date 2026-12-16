@@ -37,10 +37,14 @@ const VOLUME_SCRIPT = `
 $ErrorActionPreference='SilentlyContinue'
 $disks = @(Get-Disk)
 $physical = @(Get-PhysicalDisk)
-$out = foreach ($v in Get-Volume) {
+$partitions = @{}
+foreach ($partition in Get-Partition) {
+  if ($partition.DriveLetter) { $partitions[[string]$partition.DriveLetter] = $partition }
+}
+$out = foreach ($v in (Get-Volume -ErrorAction Stop)) {
   if (-not $v.DriveLetter -and -not $v.Path) { continue }
   $p = $null
-  if ($v.DriveLetter) { $p = Get-Partition -DriveLetter $v.DriveLetter | Select-Object -First 1 }
+  if ($v.DriveLetter) { $p = $partitions[[string]$v.DriveLetter] }
   $pd = $null
   $d = $null
   if ($p) {
@@ -167,6 +171,7 @@ function normaliseKind(value: string | undefined): VolumeKind {
 /** Volumes with their backing disk, from the storage cmdlets (read-only, works unelevated). */
 export async function listVolumes(): Promise<VolumeInfo[]> {
   const raw = parseJsonLoose<RawVolume[] | RawVolume>(await powershell(VOLUME_SCRIPT))
+  if (raw === null) throw new Error('Windows could not enumerate volumes.')
   const rows = asArray<RawVolume>(raw)
   const systemDrive = (process.env.SystemDrive ?? 'C:').replace(':', '').toUpperCase()
 
@@ -281,8 +286,12 @@ export async function smartAttributes(): Promise<{ attributes: SmartAttribute[];
   return { attributes, source: `root\\WMI MSStorageDriver_ATAPISmartData (${rows.length} device(s))` }
 }
 
-export async function diskHealth(volumes: VolumeInfo[]): Promise<DiskHealth> {
-  const [trim, disks, smart] = await Promise.all([trimState(), listPhysicalDisks(volumes), smartAttributes()])
+export async function diskHealth(volumes: VolumeInfo[], elevated = true): Promise<DiskHealth> {
+  const [trim, disks, smart] = await Promise.all([
+    trimState(),
+    listPhysicalDisks(volumes),
+    elevated ? smartAttributes() : { source: 'unavailable (root\\WMI SMART requires Administrator)' }
+  ])
   const ordered = [...disks].sort((a, b) => {
     const left = Number(a.deviceId)
     const right = Number(b.deviceId)

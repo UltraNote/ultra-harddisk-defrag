@@ -1,4 +1,4 @@
-# Ultra Harddisk Defrag 1.0 — Feature Inventory
+# Ultra Harddisk Defrag 1.1 — Feature Inventory
 
 Complete list of what exists in 1.0, how each feature is implemented, and where the data
 comes from. Anything not in this file does not exist yet — `docs/ROADMAP.md` holds the
@@ -81,8 +81,8 @@ Nothing is estimated. A value that the source does not return is `null` in the m
 * System volume flagged (`isSystem`) and accented in the UI.
 * Media type drives every default: SSD → retrim, HDD → defrag.
 * Non-fixed volumes (removable, network, optical) are labelled and excluded from automation.
-* Refresh on demand, every 60 s in the background, and cached for 15 s to avoid hammering
-  PowerShell.
+* Refresh on demand and periodically while the window is visible. Disk health is cached and
+  refreshed less frequently than the volume list.
 
 ### 4.2 Fragmentation analysis
 `parseDefragOutput()` extracts, when present:
@@ -108,7 +108,7 @@ The raw report tail (20 kB) is kept on the stats object for troubleshooting.
 
 ### 4.5 Large-file scan
 * Bounded depth-first walk, skipping Windows/system/recycle/driver trees.
-* 25 s budget, 4000-entry working set, top-`limit` returned sorted by size.
+* Cancellable 25-second scan that streams directory entries and retains the largest requested results.
 * Truncation is reported in the log (`time budget reached`).
 
 ### 4.6 Health

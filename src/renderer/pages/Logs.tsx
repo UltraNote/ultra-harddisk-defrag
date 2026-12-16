@@ -16,25 +16,30 @@ const CHANNELS: Array<{ id: LogEntry['channel'] | 'all'; label: string }> = [
 ]
 
 export default function LogsPage(): React.JSX.Element {
-  const { pushToast } = useApp()
+  const { pushToast, job } = useApp()
   const [channel, setChannel] = React.useState<LogEntry['channel'] | 'all'>('all')
   const [logs, setLogs] = React.useState<LogEntry[]>([])
   const [loading, setLoading] = React.useState(false)
+  const [limit, setLimit] = React.useState(100)
+  const request = React.useRef(0)
 
   const load = React.useCallback(async () => {
+    const current = ++request.current
     setLoading(true)
     try {
-      setLogs(await api.getLogs(channel === 'all' ? undefined : channel))
+      const entries = await api.getLogs(channel === 'all' ? undefined : channel, limit)
+      if (current === request.current) setLogs(entries)
+    } catch (error) {
+      if (current === request.current) pushToast({ title: 'Could not load logs', body: String(error), level: 'error' })
     } finally {
-      setLoading(false)
+      if (current === request.current) setLoading(false)
     }
-  }, [channel])
+  }, [channel, limit, pushToast])
 
   React.useEffect(() => {
     void load()
-    const interval = setInterval(() => void load(), 5000)
-    return () => clearInterval(interval)
-  }, [load])
+    return () => { request.current++ }
+  }, [load, job?.id, job?.finishedAt])
 
   return (
     <div className="fade-in">
@@ -64,7 +69,7 @@ export default function LogsPage(): React.JSX.Element {
         <div className="card-head">
           <div className="chip-set">
             {CHANNELS.map((item) => (
-              <button key={item.id} className={`chip ${channel === item.id ? 'on' : ''}`} onClick={() => setChannel(item.id)}>
+              <button key={item.id} className={`chip ${channel === item.id ? 'on' : ''}`} onClick={() => { setChannel(item.id); setLimit(100) }}>
                 {item.label}
               </button>
             ))}
@@ -104,6 +109,11 @@ export default function LogsPage(): React.JSX.Element {
             </table>
           </div>
         )}
+        {logs.length === limit && limit < 5000 ? (
+          <div className="card-head">
+            <button className="btn sm" disabled={loading} onClick={() => setLimit((size) => Math.min(size + 100, 5000))}>Show older entries</button>
+          </div>
+        ) : null}
       </div>
     </div>
   )

@@ -117,7 +117,7 @@ export default function DashboardPage(): React.JSX.Element {
       <div className="page-head">
         <div>
           <h1>Disk overview</h1>
-          <p>Every number on this page comes from Windows itself — Get-Volume/Get-PhysicalDisk for the disks, defrag.exe for the fragmentation level. Nothing is estimated.</p>
+          <p>Review drive space, disk health, and the latest fragmentation reports.</p>
         </div>
         <div className="actions">
           <button className="btn" onClick={() => navigate('health')}>Disk health</button>
@@ -136,7 +136,7 @@ export default function DashboardPage(): React.JSX.Element {
           <ShieldAlert size={20} color="var(--amber)" />
           <div className="grow">
             <div style={{ fontWeight: 600 }}>Running as a standard user</div>
-            <div className="dim small">Windows refuses every storage-optimizer operation without elevation (0x89000024). Analysis can be queued, but it will stop at the same wall — relaunch elevated to do real work.</div>
+            <div className="dim small">Run as Administrator to analyze or optimize drives. Dry runs are available in this session.</div>
           </div>
           <button className="btn primary" onClick={() => void elevate()}>Relaunch as Administrator</button>
         </div>

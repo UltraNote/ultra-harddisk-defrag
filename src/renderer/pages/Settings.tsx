@@ -40,7 +40,7 @@ export default function SettingsPage(): React.JSX.Element {
           <p>Changes apply immediately and are written to <code className="mono">settings.json</code>. Nothing here enables hidden drivers, services or kernel components.</p>
         </div>
         <div className="actions">
-          <Pill tone="muted">v{status?.appVersion ?? '1.0.0'}</Pill>
+          {status?.appVersion ? <Pill tone="muted">v{status.appVersion}</Pill> : null}
         </div>
       </div>
 
@@ -57,7 +57,7 @@ export default function SettingsPage(): React.JSX.Element {
           {section === 'general' ? (
             <>
               <div className="card-head"><h3>General</h3></div>
-              <Row label="Minimize to tray on close" desc="Closing the window keeps the app and its scheduler alive in the notification area.">
+              <Row label="Keep running in tray" desc="Closing the window releases its memory. Open the app again from the tray or desktop shortcut.">
                 <Toggle on={settings.general.minimizeToTray} onChange={(next) => void saveSettings({ general: { minimizeToTray: next } })} />
               </Row>
               <Row label="Start with Windows" desc="Writes HKCU\Software\Microsoft\Windows\CurrentVersion\Run. No service is installed.">
@@ -69,7 +69,7 @@ export default function SettingsPage(): React.JSX.Element {
               <Row label="Hide removable volumes" desc="Hide volumes Windows identifies as removable.">
                 <Toggle on={settings.general.hideRemovable} onChange={(next) => void saveSettings({ general: { hideRemovable: next } })} />
               </Row>
-              <Row label="Language" desc="Only English ships in 1.0; the string table is in the open.">
+              <Row label="Language">
                 <select className="input" style={{ width: 150 }} value={settings.general.language} onChange={(e) => void saveSettings({ general: { language: e.target.value } })}>
                   <option value="English">English</option>
                 </select>
@@ -216,7 +216,7 @@ export default function SettingsPage(): React.JSX.Element {
               <div style={{ padding: 18 }} className="stack small">
                 <div className="row" style={{ justifyContent: 'space-between' }}>
                   <span className="dim">Application</span>
-                  <span>Ultra Harddisk Defrag {status?.appVersion ?? '1.0.0'}</span>
+                  <span>Ultra Harddisk Defrag {status?.appVersion}</span>
                 </div>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
                   <span className="dim">Engine</span>

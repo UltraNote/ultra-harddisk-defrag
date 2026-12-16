@@ -46,7 +46,7 @@ interface ToastItem extends ToastPayload {
 }
 
 export default function App(): React.JSX.Element {
-  const [page, setPage] = React.useState<PageId>('dashboard')
+  const [page, setPage] = React.useState<PageId>(() => new URLSearchParams(location.search).get('page') === 'defrag' ? 'defrag' : 'dashboard')
   const [status, setStatus] = React.useState<AppStatus | null>(null)
   const [settings, setSettings] = React.useState<Settings>(structuredClone(DEFAULT_SETTINGS))
   const [job, setJob] = React.useState<DefragJob | null>(null)
@@ -70,11 +70,6 @@ export default function App(): React.JSX.Element {
       setJob(await api.getJob())
       await refreshStatus()
     })()
-  }, [refreshStatus])
-
-  React.useEffect(() => {
-    const interval = setInterval(() => void refreshStatus(), 5000)
-    return () => clearInterval(interval)
   }, [refreshStatus])
 
   React.useEffect(() => {
@@ -128,6 +123,9 @@ export default function App(): React.JSX.Element {
           pushToast({ title: 'Administrator required', body: result.elevationHint ?? 'Relaunch as Administrator to run the Windows optimizer.', level: 'warn' })
         } else if (result) {
           pushToast({ title: 'Operation failed', body: result.error ?? 'See the Defrag log.', level: 'error' })
+        } else {
+          const dryRun = results.find((job) => job.dryRun && job.state === 'completed')
+          if (dryRun) pushToast({ title: 'Dry run completed', body: dryRun.command, level: 'success' })
         }
         await refreshStatus()
       } catch (error) {
@@ -183,7 +181,7 @@ export default function App(): React.JSX.Element {
           <div className="brand">
             <DiskMark size={20} />
             <span>Ultra Harddisk Defrag</span>
-            <small>1.0</small>
+            {status?.appVersion ? <small>{status.appVersion}</small> : null}
           </div>
           {isMock ? (
             <div className="capsule" title="Browser preview without the Electron bridge">
@@ -210,7 +208,7 @@ export default function App(): React.JSX.Element {
             <button onClick={() => api.windowMaximize()} title="Maximize">
               <Square size={12} />
             </button>
-            <button className="close" onClick={() => api.windowClose()} title="Close">
+            <button className="close" onClick={() => api.windowClose()} title={settings.general.minimizeToTray ? 'Close to tray' : 'Close'}>
               <X size={15} />
             </button>
           </div>

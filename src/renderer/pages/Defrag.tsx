@@ -78,6 +78,7 @@ export default function DefragPage(): React.JSX.Element {
   }, [job?.finishedAt])
 
   const stats = selected?.fragmentation ?? null
+  const fragmentationPercent = stats?.totalFragmentedSpacePercent ?? null
   const percent = live?.percent ?? job?.percent ?? 0
   const logLines = job?.lines ?? []
 
@@ -129,7 +130,7 @@ export default function DefragPage(): React.JSX.Element {
                   </div>
                   <div>
                     <div className="dim small">Fragmented</div>
-                    <div style={{ fontWeight: 600 }}>{selected.fragmentation?.totalFragmentedSpacePercent ?? '—'}%</div>
+                    <div style={{ fontWeight: 600 }}>{fragmentationPercent === null ? '—' : `${fragmentationPercent}%`}</div>
                   </div>
                   <div>
                     <div className="dim small">Files / excess fragments</div>
@@ -163,28 +164,6 @@ export default function DefragPage(): React.JSX.Element {
               </div>
             </div>
             <div style={{ padding: 16 }}>
-              <div className="action-grid">
-                {TILES.map((tile) => {
-                  const hddRequired = requiresHdd(tile.action) && selected?.mediaType !== 'HDD'
-                  const disabled = !selected?.letter || hddRequired || live !== null
-                  return (
-                    <button
-                      key={tile.action}
-                      className="action-btn"
-                      aria-pressed={action === tile.action}
-                      disabled={disabled}
-                      onClick={() => setAction(tile.action)}
-                      title={hddRequired ? 'Requires a detected HDD' : ACTION_HINTS[tile.action]}
-                    >
-                      <span className="glyph">{tile.icon}</span>
-                      <strong>{ACTION_LABELS[tile.action]}</strong>
-                      <span>{ACTION_HINTS[tile.action]}</span>
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="divider" />
               <div className="row wrap" style={{ gap: 8 }}>
                 <span className="dim small">Next command</span>
                 <div className="grow" style={{ minWidth: 260 }}>
@@ -205,6 +184,28 @@ export default function DefragPage(): React.JSX.Element {
                 >
                   <Play size={13} /> Run operation
                 </button>
+              </div>
+
+              <div className="divider" />
+              <div className="action-grid">
+                {TILES.map((tile) => {
+                  const hddRequired = requiresHdd(tile.action) && selected?.mediaType !== 'HDD'
+                  const disabled = !selected?.letter || hddRequired || live !== null
+                  return (
+                    <button
+                      key={tile.action}
+                      className="action-btn"
+                      aria-pressed={action === tile.action}
+                      disabled={disabled}
+                      onClick={() => setAction(tile.action)}
+                      title={hddRequired ? 'Requires a detected HDD' : ACTION_HINTS[tile.action]}
+                    >
+                      <span className="glyph">{tile.icon}</span>
+                      <strong>{ACTION_LABELS[tile.action]}</strong>
+                      <span>{ACTION_HINTS[tile.action]}</span>
+                    </button>
+                  )
+                })}
               </div>
               {selected?.mediaType === 'SSD' && (action === 'traditional' || action === 'freeSpace') ? (
                 <div className="row" style={{ marginTop: 10, gap: 8 }}>

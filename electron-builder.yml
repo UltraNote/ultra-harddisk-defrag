@@ -1,6 +1,6 @@
 appId: work.selman.ultra-harddisk-defrag
 productName: Ultra Harddisk Defrag
-copyright: Ultra Harddisk Defrag 1.0
+copyright: Ultra Harddisk Defrag
 directories:
   buildResources: build
   output: release
@@ -24,4 +24,4 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Ultra Harddisk Defrag
-  uninstallDisplayName: Ultra Harddisk Defrag 1.0
+  uninstallDisplayName: Ultra Harddisk Defrag ${version}

@@ -158,6 +158,13 @@ export interface LargeFileEntry {
   volumeLetter: string | null
 }
 
+export interface LargeFileScan {
+  files: LargeFileEntry[]
+  scannedFiles: number
+  truncated: boolean
+  cancelled: boolean
+}
+
 export interface LogEntry {
   id: string
   at: string
@@ -288,12 +295,13 @@ export interface UltraApi {
   getLibraries(): Promise<LibraryEntry[]>
   addLibrary(path: string): Promise<string[]>
   removeLibrary(path: string): Promise<string[]>
-  scanLargeFiles(options: { volume?: string; root?: string; minSizeMb: number; limit: number }): Promise<LargeFileEntry[]>
+  scanLargeFiles(options: { volume?: string; root?: string; minSizeMb: number; limit: number }): Promise<LargeFileScan>
+  cancelLargeFileScan(): Promise<boolean>
   defragFiles(volume: string, files: string[], dryRun?: boolean): Promise<DefragJob>
 
   getActionCenter(): Promise<ActionCenterIssue[]>
   fixAll(): Promise<{ fixed: number; issues: number }>
-  getLogs(channel?: LogEntry['channel']): Promise<LogEntry[]>
+  getLogs(channel?: LogEntry['channel'], limit?: number): Promise<LogEntry[]>
   clearLogs(): Promise<void>
 
   relaunchElevated(): Promise<{ ok: boolean; message: string }>

@@ -187,6 +187,13 @@ async function main(): Promise<void> {
   const foundBig = bigScan.files.some((f) => f.path.toLowerCase() === bigPath.toLowerCase())
   check('large-file scan finds a file above the threshold', foundBig, `${bigScan.files.length} candidate(s), scanned ${bigScan.scannedFiles}`)
   check('large-file scan reports an expired budget', (await scanLargeFiles({ root: bigDir, minSizeMb: 1, limit: 10, budgetMs: 0 })).truncated)
+  const smallestCandidate = await fs.open(path.join(bigDir, 'medium.bin'), 'w')
+  await smallestCandidate.truncate(2 * 1024 * 1024)
+  await smallestCandidate.close()
+  const top = await scanLargeFiles({ root: bigDir, minSizeMb: 1, limit: 1 })
+  check('bounded scan keeps the largest file and counts the full walk', top.files.length === 1 && top.files[0].path === bigPath && top.scannedFiles === 3)
+  const cancelled = await scanLargeFiles({ root: bigDir, minSizeMb: 1, limit: 1 }, AbortSignal.abort())
+  check('cancelled scan skips the filesystem walk', cancelled.cancelled && !cancelled.truncated && cancelled.scannedFiles === 0)
 
   // ---- runner: dry run and elevation gate --------------------------------
   const jobs: DefragJob[] = []

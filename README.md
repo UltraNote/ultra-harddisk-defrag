@@ -1,4 +1,4 @@
-# Ultra Harddisk Defrag 1.0
+# Ultra Harddisk Defrag 1.1
 
 A Windows disk optimization suite built as a clean-room rebuild of the workflow found in
 IObit Smart Defrag 12 — implemented entirely on top of Microsoft's own storage optimizer.
@@ -14,7 +14,7 @@ Analyze → Optimize → Trim (SSD) → Boot optimize → Schedule → Health �
 
 Smart Defrag does a lot of things right (per-volume analysis, media-aware operations,
 idle automation, game-library awareness) and a few things this project refuses to copy
-(unsigned kernel drivers, subscription nagging, bundled engines). Ultra Harddisk Defrag 1.0
+(unsigned kernel drivers, subscription nagging, bundled engines). Ultra Harddisk Defrag 1.1
 rebuilds the useful half from documented Windows interfaces:
 
 * every disk operation maps to a **Windows `defrag.exe` switch**, shown in the command preview
@@ -37,7 +37,7 @@ Read in this order:
    package is verified clean.
 5. [`docs/BUILD-AND-VERIFY.md`](docs/BUILD-AND-VERIFY.md) — build, gates, E2E runs, packaging
    and machine quirks.
-6. [`CHANGELOG.md`](CHANGELOG.md) — 1.0.0 with the verification results quoted.
+6. [`CHANGELOG.md`](CHANGELOG.md) — changes by version.
 
 ## Features at a glance
 
@@ -45,7 +45,7 @@ Read in this order:
 | --- | --- |
 | Dashboard | Volume cards with real fragmentation and usage bars, Optimize all, automation summary, recent runs |
 | Defrag | 8 operations (`/A /O /D /X /L /K /B`, quick mode), command preview, dry run, live progress, stats, history |
-| Large Files | Bounded scan (25 s budget), threshold picker, selected-file defrag on HDDs via `/File` |
+| Large Files | Cancellable scan with a 25-second budget, partial results, and selected-file defrag on HDDs |
 | Disk Health | TRIM state, media/bus/health from CIM, SMART only when the provider exposes it |
 | Schedule | Idle Auto Defrag (threshold + cool-down), daily/weekly/monthly schedule, manual boot-file optimization, silent mode, after-task power actions |
 | Game & App Boost | Steam and Epic library detection, per-library retrim/optimize |
@@ -63,10 +63,10 @@ health reads unelevated, and offers a one-click UAC relaunch when a real job is 
 
 | Package | What it is |
 | --- | --- |
-| `release/UltraHarddiskDefrag-1.0.0-x64.exe` | **Installer** — per-user NSIS, no Administrator needed, shortcuts + uninstall entry |
-| `release/UltraHarddiskDefrag-1.0.0-win-x64.zip` | Portable folder — unzip anywhere and run `Ultra Harddisk Defrag.exe` |
+| `release/UltraHarddiskDefrag-1.1.0-x64.exe` | **Installer** — per-user NSIS, no Administrator needed, shortcuts + uninstall entry |
+| `release/UltraHarddiskDefrag-1.1.0-win-x64.zip` | Portable folder — unzip anywhere and run `Ultra Harddisk Defrag.exe` |
 
-Silent install: `UltraHarddiskDefrag-1.0.0-x64.exe /S [/D=<dir>]`. The binary is unsigned, so
+Silent install: `UltraHarddiskDefrag-1.1.0-x64.exe /S [/D=<dir>]`. The binary is unsigned, so
 SmartScreen warns once (*More info → Run anyway*).
 
 ## Build
@@ -79,8 +79,8 @@ npm run typecheck
 npm test
 npm run build
 npm run test:desktop
-npm run dist          # installer  → release/UltraHarddiskDefrag-1.0.0-x64.exe
-npm run dist:zip      # portable   → release/UltraHarddiskDefrag-1.0.0-win-x64.zip
+npm run dist          # installer  → release/UltraHarddiskDefrag-1.1.0-x64.exe
+npm run dist:zip      # portable   → release/UltraHarddiskDefrag-1.1.0-win-x64.zip
 ```
 
 Full details, including the installer verification cycle, in
@@ -91,10 +91,10 @@ Full details, including the installer verification cycle, in
 | Suite | Result |
 | --- | --- |
 | `npm run typecheck` | clean (node + web) |
-| `npm test` | 50 engine checks passed |
-| `npm run test:desktop` | 71 IPC and 9 window checks passed per build. UAC and the native file picker require manual verification. |
+| `npm test` | 52 engine checks passed |
+| `npm run test:desktop` | 76 IPC checks, 9 window checks, and tray reopen passed. The automated suite skips UAC and the native file picker. |
 | Installer | Silent install, desktop tests, and removal verified |
-| `npm audit` | 0 known vulnerabilities reported |
+| `npm audit` | No high or critical findings. A moderate Glob advisory affects the build toolchain. |
 
 ## Safety
 

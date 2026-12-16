@@ -15,6 +15,8 @@ export default function HealthPage(): React.JSX.Element {
     setLoading(true)
     try {
       setHealth(await api.getHealth())
+    } catch (error) {
+      pushToast({ title: 'Could not refresh disk health', body: String(error), level: 'error' })
     } finally {
       setLoading(false)
     }
@@ -25,6 +27,7 @@ export default function HealthPage(): React.JSX.Element {
   }, [status?.health])
 
   const disks = health?.physicalDisks ?? []
+  const trimEnabled = health?.trimEnabled ?? null
   const ssdVolumes = (status?.volumes ?? []).filter((v) => v.mediaType === 'SSD' && v.letter)
 
   return (
@@ -52,15 +55,15 @@ export default function HealthPage(): React.JSX.Element {
             <div className="grow">
               <div style={{ fontWeight: 650 }}>TRIM / UNMAP</div>
               <div className="dim small">
-                {health?.trimEnabled === null
+                {trimEnabled === null
                   ? 'Windows did not report a DisableDeleteNotify value.'
-                  : health?.trimEnabled
+                  : trimEnabled
                     ? `Enabled for NTFS (DisableDeleteNotify = ${health?.ntfsDisableDeleteNotify ?? 0}). SSDs can release deleted blocks.`
                     : `Disabled (DisableDeleteNotify = ${health?.ntfsDisableDeleteNotify ?? 1}). SSDs will slow down over time.`}
               </div>
             </div>
-            <Pill tone={health?.trimEnabled ? 'green' : health?.trimEnabled === null ? 'muted' : 'rose'}>
-              {health?.trimEnabled === null ? 'unknown' : health?.trimEnabled ? 'enabled' : 'disabled'}
+            <Pill tone={trimEnabled ? 'green' : trimEnabled === null ? 'muted' : 'rose'}>
+              {trimEnabled === null ? 'unknown' : trimEnabled ? 'enabled' : 'disabled'}
             </Pill>
           </div>
           {ssdVolumes.length ? (

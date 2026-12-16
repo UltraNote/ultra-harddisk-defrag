@@ -1,3 +1,4 @@
+import { version } from '../../package.json'
 import {
   DEFAULT_SETTINGS,
   requiresHdd,
@@ -206,13 +207,14 @@ const mockIssues = (): ActionCenterIssue[] => [
 function buildMock(): UltraApi {
   let settings: Settings = structuredClone(DEFAULT_SETTINGS)
   let job: DefragJob | null = null
+  let runningScan: AbortController | null = null
   let volumes = mockVolumes()
   let history: OptimizeHistoryEntry[] = []
   const jobListeners = new Set<(job: DefragJob) => void>()
   const statusListeners = new Set<(status: AppStatus) => void>()
 
   const status = (): AppStatus => ({
-    appVersion: '1.0.0',
+    appVersion: version,
     host: 'NEO',
     os: 'Windows_NT 10.0.26200 x64',
     elevated: false,
@@ -318,14 +320,24 @@ function buildMock(): UltraApi {
     addLibrary: async () => mockLibraries.map((l) => l.path),
     removeLibrary: async () => [],
     scanLargeFiles: async ({ volume, minSizeMb, limit }) => {
+      const scan = new AbortController()
+      runningScan = scan
       await delay(400)
-      return mockLargeFiles.filter((file) => (!volume || file.volumeLetter === volume[0].toUpperCase()) && file.sizeBytes >= minSizeMb * 1024 ** 2).slice(0, limit)
+      runningScan = null
+      const scoped = mockLargeFiles.filter((file) => !volume || file.volumeLetter === volume[0].toUpperCase())
+      const files = scan.signal.aborted ? [] : scoped.filter((file) => file.sizeBytes >= minSizeMb * 1024 ** 2).slice(0, limit)
+      return { files, scannedFiles: scan.signal.aborted ? 0 : scoped.length, truncated: false, cancelled: scan.signal.aborted }
+    },
+    cancelLargeFileScan: async () => {
+      if (!runningScan) return false
+      runningScan.abort()
+      return true
     },
     defragFiles: async (volume, files, dryRun) => runJob({ action: 'files', volume, files, dryRun }),
 
     getActionCenter: async () => mockIssues(),
     fixAll: async () => ({ fixed: 0, issues: mockIssues().length }),
-    getLogs: async (channel) => (channel ? mockLogs.filter((l) => l.channel === channel) : mockLogs),
+    getLogs: async (channel, limit) => (channel ? mockLogs.filter((l) => l.channel === channel) : mockLogs).slice(0, limit),
     clearLogs: async () => undefined,
 
     relaunchElevated: async () => ({ ok: false, message: 'Preview mode cannot elevate — run the Electron build.' }),

@@ -25,7 +25,7 @@ npm run test:desktop -- 'release/win-unpacked/Ultra Harddisk Defrag.exe'
 
 The desktop harness launches each copy with a temporary profile and a loopback DevTools port.
 It checks the preload bridge, media-aware previews, the Administrator gate, dry runs, ordered batches,
-health, large-file scans, manual libraries, all nine pages, and window controls. The window suite
+health, scan cancellation, manual libraries, all nine pages, window controls, and closing and reopening from the tray. The window suite
 tests the real HKCU Run value, including reset, and restores its prior value afterward.
 Run desktop suites sequentially because they share that registry value.
 
@@ -51,7 +51,7 @@ On a Windows account without an existing installation, verify the installer in a
 
 ```powershell
 $testInstall = Join-Path $env:TEMP ('udefrag-install-' + [guid]::NewGuid())
-$setup = Start-Process -FilePath (Resolve-Path 'release/UltraHarddiskDefrag-1.0.0-x64.exe') `
+$setup = Start-Process -FilePath (Resolve-Path 'release/UltraHarddiskDefrag-1.1.0-x64.exe') `
   -ArgumentList @('/S', ('/D=' + $testInstall)) -PassThru -Wait
 if ($setup.ExitCode -ne 0) { throw 'Installation failed' }
 try {
@@ -64,5 +64,5 @@ try {
 ```
 
 Verify the application executable, shortcuts, and the uninstall entry are gone. To check the ZIP,
-run `tar -tf release/UltraHarddiskDefrag-1.0.0-win-x64.zip` and test the extracted executable
+run `tar -tf release/UltraHarddiskDefrag-1.1.0-win-x64.zip` and test the extracted executable
 with the same desktop harness.

@@ -1,7 +1,7 @@
 {
   "name": "ultra-harddisk-defrag",
-  "version": "1.0.0",
-  "description": "Ultra Harddisk Defrag 1.0 - disk analysis and optimization suite (Windows defrag engine, TRIM, boot optimize, SMART health, scheduling)",
+  "version": "1.1.0",
+  "description": "Windows disk analysis and optimization suite with TRIM, disk health, and scheduling",
   "main": "./out/main/index.js",
   "author": "Ultra Harddisk Defrag",
   "license": "MIT",
@@ -44,6 +44,7 @@
   "overrides": {
     "minimatch@^9.0.3": "11.0.13",
     "minimatch@^10.2.5": "11.0.13",
+    "semver@~7.7.3": "7.8.6",
     "tar@^7": "8.1.8"
   }
 }

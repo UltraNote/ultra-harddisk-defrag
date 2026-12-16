@@ -1,5 +1,6 @@
 import React from 'react'
 import { ExternalLink, Info, Plus, RotateCcw, ShieldCheck, X } from 'lucide-react'
+import { productName } from '../../../package.json'
 import { api } from '../api'
 import { useApp } from '../lib/context'
 import { Pill, Toggle } from '../components/ui'
@@ -216,7 +217,7 @@ export default function SettingsPage(): React.JSX.Element {
               <div style={{ padding: 18 }} className="stack small">
                 <div className="row" style={{ justifyContent: 'space-between' }}>
                   <span className="dim">Application</span>
-                  <span>Ultra Harddisk Defrag {status?.appVersion}</span>
+                  <span>{productName} {status?.appVersion}</span>
                 </div>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
                   <span className="dim">Engine</span>

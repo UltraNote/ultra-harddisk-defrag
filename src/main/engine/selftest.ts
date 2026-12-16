@@ -6,6 +6,7 @@
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { productName, version } from '../../../package.json'
 import { createPaths, ensureDirs } from './runtime'
 import { Store } from './store'
 import { automationBlockReason, eligibleVolume } from './automation'
@@ -74,7 +75,7 @@ Operation completed successfully.
 
 async function main(): Promise<void> {
   const root = path.join(os.tmpdir(), `ultra-defrag-selftest-${Date.now()}`)
-  console.log(`Ultra Harddisk Defrag 1.0 — engine self-test\nwork dir: ${root}\n`)
+  console.log(`${productName} ${version} — engine self-test\nwork dir: ${root}\n`)
   const paths = createPaths(path.join(root, 'appdata'))
   await ensureDirs(paths)
 

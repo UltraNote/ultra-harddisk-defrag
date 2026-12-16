@@ -1,4 +1,4 @@
-import { version } from '../../package.json'
+import { productName, version } from '../../package.json'
 import {
   DEFAULT_SETTINGS,
   requiresHdd,
@@ -274,7 +274,7 @@ function buildMock(): UltraApi {
         ...base,
         state: 'needs-elevation',
         phase: 'Administrator rights required',
-        elevationHint: 'The Windows storage optimizer refuses to run without elevation (0x89000024). Relaunch Ultra Harddisk Defrag as Administrator.',
+        elevationHint: `The Windows storage optimizer refuses to run without elevation (0x89000024). Relaunch ${productName} as Administrator.`,
         finishedAt: nowIso(),
         lines: ['defrag.exe requires Administrator privileges; nothing was executed.']
       }

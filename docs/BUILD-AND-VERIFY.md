@@ -20,7 +20,7 @@ Run `npm run icon` to regenerate them after changing the artwork.
 ```powershell
 npm run test:desktop
 npm run dist
-npm run test:desktop -- 'release/win-unpacked/Ultra Harddisk Defrag.exe'
+npm run test:desktop -- 'release/win-unpacked/UltraNote Harddisk Defrag.exe'
 ```
 
 The desktop harness launches each copy with a temporary profile and a loopback DevTools port.
@@ -51,18 +51,18 @@ On a Windows account without an existing installation, verify the installer in a
 
 ```powershell
 $testInstall = Join-Path $env:TEMP ('udefrag-install-' + [guid]::NewGuid())
-$setup = Start-Process -FilePath (Resolve-Path 'release/UltraHarddiskDefrag-1.1.0-x64.exe') `
+$setup = Start-Process -FilePath (Resolve-Path 'release/UltraNoteHarddiskDefrag-1.1.1-x64.exe') `
   -ArgumentList @('/S', ('/D=' + $testInstall)) -PassThru -Wait
 if ($setup.ExitCode -ne 0) { throw 'Installation failed' }
 try {
-  node scripts/desktop-test.mjs (Join-Path $testInstall 'Ultra Harddisk Defrag.exe')
+  node scripts/desktop-test.mjs (Join-Path $testInstall 'UltraNote Harddisk Defrag.exe')
   if ($LASTEXITCODE -ne 0) { throw 'Installed desktop checks failed' }
 } finally {
-  $uninstaller = Join-Path $testInstall 'Uninstall Ultra Harddisk Defrag.exe'
+  $uninstaller = Join-Path $testInstall 'Uninstall UltraNote Harddisk Defrag.exe'
   Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
 }
 ```
 
 Verify the application executable, shortcuts, and the uninstall entry are gone. To check the ZIP,
-run `tar -tf release/UltraHarddiskDefrag-1.1.0-win-x64.zip` and test the extracted executable
+run `tar -tf release/UltraNoteHarddiskDefrag-1.1.1-win-x64.zip` and test the extracted executable
 with the same desktop harness.

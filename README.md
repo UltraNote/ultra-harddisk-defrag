@@ -1,4 +1,4 @@
-# Ultra Harddisk Defrag 1.1
+# UltraNote Harddisk Defrag 1.1
 
 A Windows disk optimization suite built as a clean-room rebuild of the workflow found in
 IObit Smart Defrag 12 — implemented entirely on top of Microsoft's own storage optimizer.
@@ -14,7 +14,7 @@ Analyze → Optimize → Trim (SSD) → Boot optimize → Schedule → Health �
 
 Smart Defrag does a lot of things right (per-volume analysis, media-aware operations,
 idle automation, game-library awareness) and a few things this project refuses to copy
-(unsigned kernel drivers, subscription nagging, bundled engines). Ultra Harddisk Defrag 1.1
+(unsigned kernel drivers, subscription nagging, bundled engines). UltraNote Harddisk Defrag 1.1
 rebuilds the useful half from documented Windows interfaces:
 
 * every disk operation maps to a **Windows `defrag.exe` switch**, shown in the command preview
@@ -63,10 +63,10 @@ health reads unelevated, and offers a one-click UAC relaunch when a real job is 
 
 | Package | What it is |
 | --- | --- |
-| `release/UltraHarddiskDefrag-1.1.0-x64.exe` | **Installer** — per-user NSIS, no Administrator needed, shortcuts + uninstall entry |
-| `release/UltraHarddiskDefrag-1.1.0-win-x64.zip` | Portable folder — unzip anywhere and run `Ultra Harddisk Defrag.exe` |
+| `release/UltraNoteHarddiskDefrag-1.1.1-x64.exe` | **Installer** — per-user NSIS, no Administrator needed, shortcuts + uninstall entry |
+| `release/UltraNoteHarddiskDefrag-1.1.1-win-x64.zip` | Portable folder — unzip anywhere and run `UltraNote Harddisk Defrag.exe` |
 
-Silent install: `UltraHarddiskDefrag-1.1.0-x64.exe /S [/D=<dir>]`. The binary is unsigned, so
+Silent install: `UltraNoteHarddiskDefrag-1.1.1-x64.exe /S [/D=<dir>]`. The binary is unsigned, so
 SmartScreen warns once (*More info → Run anyway*).
 
 ## Build
@@ -79,8 +79,8 @@ npm run typecheck
 npm test
 npm run build
 npm run test:desktop
-npm run dist          # installer  → release/UltraHarddiskDefrag-1.1.0-x64.exe
-npm run dist:zip      # portable   → release/UltraHarddiskDefrag-1.1.0-win-x64.zip
+npm run dist          # installer  → release/UltraNoteHarddiskDefrag-1.1.1-x64.exe
+npm run dist:zip      # portable   → release/UltraNoteHarddiskDefrag-1.1.1-win-x64.zip
 ```
 
 Full details, including the installer verification cycle, in

@@ -1,5 +1,5 @@
 /**
- * CDP-driven IPC test for Ultra Harddisk Defrag.
+ * CDP-driven IPC test for UltraNote Harddisk Defrag.
  *
  *   npm run test:ipc            # against port 9333 (dev build)
  *   node scripts/ipc-test.mjs 9334
@@ -13,7 +13,7 @@ import path from 'node:path'
 
 const port = Number(process.argv[2] ?? 9333)
 const target = `http://127.0.0.1:${port}/json/list`
-const { version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
+const { productName, version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
 
 let passed = 0
 let failed = 0
@@ -96,7 +96,7 @@ class Cdp {
 }
 
 async function main() {
-  console.log(`Ultra Harddisk Defrag — IPC test (port ${port})\n`)
+  console.log(`${productName} — IPC test (port ${port})\n`)
   const page = await findPage()
   const cdp = new Cdp(page.webSocketDebuggerUrl)
   await cdp.ready()
@@ -286,7 +286,7 @@ async function main() {
   check('settings can be reset to defaults', reset.autoDefrag.thresholdPercent === 5 && reset.afterTask.action === 'none')
 
   const shellState = await cdp.eval('({ title: document.title, hasSidebar: !!document.querySelector(".sidebar"), navCount: document.querySelectorAll(".nav-item").length })')
-  check('the window renders the app shell', shellState.title.includes('Ultra Harddisk Defrag'), shellState.title)
+  check('the window renders the app shell', shellState.title === productName, shellState.title)
   check('navigation is rendered', shellState.navCount >= 9, `${shellState.navCount} items`)
 
   const pages = ['Disk overview', 'Defrag', 'Large files', 'Disk health', 'Schedule & automation', 'Game & App Boost', 'Action Center', 'Logs', 'Settings']

@@ -10,7 +10,7 @@ const root = process.cwd()
 const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
 const source = path.join(root, 'release', 'win-unpacked')
 const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
-const out = path.join(root, 'release', `UltraHarddiskDefrag-${pkg.version}-win-x64.zip`)
+const out = path.join(root, 'release', `UltraNoteHarddiskDefrag-${pkg.version}-win-x64.zip`)
 
 await fs.access(source).catch(() => {
   throw new Error('release/win-unpacked is missing — run `npm run pack` first')

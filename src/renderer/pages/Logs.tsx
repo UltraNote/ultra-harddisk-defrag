@@ -46,7 +46,7 @@ export default function LogsPage(): React.JSX.Element {
       <div className="page-head">
         <div>
           <h1>Logs</h1>
-          <p>Every operation, refusal and scheduler decision is written to <code className="mono">%APPDATA%\Ultra Harddisk Defrag\state\logs.json</code>, capped by the log setting.</p>
+          <p>The log records operations, refusals and scheduler decisions up to the limit set in Settings.</p>
         </div>
         <div className="actions">
           <button className="btn ghost" disabled={loading} onClick={() => void load()}>

@@ -14,6 +14,7 @@ import {
   Zap
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { productName } from '../../package.json'
 import type { AppStatus, DeepPartial, DefragJob, DefragRequest, Settings } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/types'
 import { api, isMock } from './api'
@@ -180,7 +181,7 @@ export default function App(): React.JSX.Element {
         <header className="titlebar">
           <div className="brand">
             <DiskMark size={20} />
-            <span>Ultra Harddisk Defrag</span>
+            <span>{productName}</span>
             {status?.appVersion ? <small>{status.appVersion}</small> : null}
           </div>
           {isMock ? (

@@ -1,6 +1,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { productName } from '../../../package.json'
 import type {
   DefragAction,
   DefragCommand,
@@ -233,7 +234,7 @@ export class DefragRunner {
     if (!this.hooks.elevated) {
       job.state = 'needs-elevation'
       job.phase = 'Administrator rights required'
-      job.elevationHint = 'The Windows storage optimizer refuses to run without elevation (0x89000024). Relaunch Ultra Harddisk Defrag as Administrator.'
+      job.elevationHint = `The Windows storage optimizer refuses to run without elevation (0x89000024). Relaunch ${productName} as Administrator.`
       job.lines = ['defrag.exe requires Administrator privileges; nothing was executed.']
       job.finishedAt = nowIso()
       this.hooks.onLog('optimize', 'warn', 'Elevation required', `${ACTION_LABELS[job.action]} on ${job.volume}`)

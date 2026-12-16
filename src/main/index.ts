@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { version } from '../../package.json'
+import { productName, version } from '../../package.json'
 import { createPaths, ensureDirs } from './engine/runtime'
 import { Store } from './engine/store'
 import { automationBlockReason, eligibleVolume, type AutomationMode } from './engine/automation'
@@ -27,7 +27,11 @@ import {
   type VolumeInfo
 } from '../shared/types'
 
-app.setName('Ultra Harddisk Defrag')
+app.setName(productName)
+// Keep the existing Windows profile shared by installed and portable builds.
+if (process.platform === 'win32' && !app.commandLine.hasSwitch('user-data-dir')) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'Ultra Harddisk Defrag'))
+}
 
 const isDev = !app.isPackaged
 
@@ -490,7 +494,7 @@ function createWindow(page?: 'defrag'): void {
     show: false,
     frame: false,
     backgroundColor: '#0a0b0f',
-    title: `Ultra Harddisk Defrag ${version}`,
+    title: productName,
     icon: nativeIcon().isEmpty() ? undefined : nativeIcon(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -527,10 +531,10 @@ function createWindow(page?: 'defrag'): void {
 
 function createTray(): void {
   tray = new Tray(nativeIcon())
-  tray.setToolTip(`Ultra Harddisk Defrag ${version}`)
+  tray.setToolTip(`${productName} ${version}`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: `Ultra Harddisk Defrag ${version}`, enabled: false },
+      { label: `${productName} ${version}`, enabled: false },
       { type: 'separator' },
       {
         label: 'Open',
@@ -827,7 +831,7 @@ async function launch(): Promise<void> {
 }
 
 void launch().catch((error: unknown) => {
-  console.error('Unable to start Ultra Harddisk Defrag', error)
-  dialog.showErrorBox('Ultra Harddisk Defrag', error instanceof Error ? error.message : String(error))
+  console.error(`Unable to start ${productName}`, error)
+  dialog.showErrorBox(productName, error instanceof Error ? error.message : String(error))
   app.exit(1)
 })

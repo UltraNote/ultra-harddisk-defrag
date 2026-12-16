@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+const { productName } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const port = Number(process.argv[2] ?? 9333)
 const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
 const page = list.find((t) => t.type === 'page')
@@ -77,7 +78,7 @@ const restored = await evaluate('({ w: window.outerWidth, h: window.outerHeight 
 check('maximizing again restores the window', restored.h <= sizeBefore.h + 4, `${restored.w}x${restored.h}`)
 
 const titleText = await evaluate('document.querySelector(".titlebar .brand")?.innerText ?? ""')
-check('title bar shows the product name', /Ultra Harddisk Defrag/.test(titleText), titleText.replace(/\s+/g, ' '))
+check('title bar shows the product name', titleText.includes(productName), titleText.replace(/\s+/g, ' '))
 
 const initialKey = runKey()
 const initialSetting = (await evaluate('window.ultra.getSettings()')).general.autoStart
@@ -85,7 +86,8 @@ try {
   const on = await evaluate('window.ultra.saveSettings({ general: { autoStart: true } })')
   const enabledKey = runKey()
   check('autostart enables the setting', on.general.autoStart === true)
-  check('autostart writes the app launch command to HKCU Run', /electron\.exe|Ultra Harddisk Defrag\.exe/i.test(enabledKey?.value ?? ''), enabledKey?.value ?? 'missing')
+  const command = enabledKey?.value ?? ''
+  check('autostart writes the app launch command to HKCU Run', command.includes(`${productName}.exe`) || /electron\.exe/i.test(command), command || 'missing')
 
   await evaluate('window.ultra.saveSettings({ general: { autoStart: false } })')
   check('turning autostart off removes the HKCU Run value', runKey() === null)

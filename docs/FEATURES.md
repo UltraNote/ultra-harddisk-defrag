@@ -1,4 +1,4 @@
-# Ultra Harddisk Defrag 1.1 — Feature Inventory
+# UltraNote Harddisk Defrag 1.1 — Feature Inventory
 
 Complete list of what exists in 1.0, how each feature is implemented, and where the data
 comes from. Anything not in this file does not exist yet — `docs/ROADMAP.md` holds the

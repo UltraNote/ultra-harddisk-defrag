@@ -1,7 +1,7 @@
-# Ultra Harddisk Defrag 1.1 — User Guide
+# UltraNote Harddisk Defrag 1.1 — User Guide
 
 Everything this program does is done by Windows' own storage optimizer, `defrag.exe`.
-Ultra Harddisk Defrag is the cockpit: it enumerates your disks, explains which operation
+UltraNote Harddisk Defrag is the cockpit: it enumerates your disks, explains which operation
 fits each media type, shows the exact command line before it runs, streams the progress,
 parses the fragmentation report, and remembers what happened.
 
@@ -16,42 +16,44 @@ Three packages are produced by the build, all from the same sources:
 
 | Package | Size | What it does |
 | --- | --- | --- |
-| `release/UltraHarddiskDefrag-1.1.0-x64.exe` | About 116 MiB | **Installer** (NSIS, per-user). Shortcuts, uninstall entry, no Administrator needed to install. |
-| `release/UltraHarddiskDefrag-1.1.0-win-x64.zip` | About 151 MiB | Portable folder. Unzip anywhere, run `Ultra Harddisk Defrag.exe`. |
+| `release/UltraNoteHarddiskDefrag-1.1.1-x64.exe` | About 116 MiB | **Installer** (NSIS, per-user). Shortcuts, uninstall entry, no Administrator needed to install. |
+| `release/UltraNoteHarddiskDefrag-1.1.1-win-x64.zip` | About 151 MiB | Portable folder. Unzip anywhere, run `UltraNote Harddisk Defrag.exe`. |
 | `release/win-unpacked/` | — | The same build, already unpacked (this is what the test suite drives). |
 
 ### Installing with the installer
 
-1. Double-click `UltraHarddiskDefrag-1.1.0-x64.exe`.
+1. Double-click `UltraNoteHarddiskDefrag-1.1.1-x64.exe`.
 2. SmartScreen warns because the binary is unsigned — *More info → Run anyway*.
 3. The assisted wizard offers the per-user target directory (default
-   `%LOCALAPPDATA%\Programs\ultra-harddisk-defrag`), then creates a Start-menu shortcut,
+   `%LOCALAPPDATA%\Programs\UltraNote Harddisk Defrag`), then creates a Start-menu shortcut,
    an optional desktop shortcut and an entry under *Apps & features*.
 4. No Administrator prompt: the install is per-user by design (`perMachine: false`).
+
+Upgrades from Ultra Harddisk Defrag reuse the existing installation folder and user profile.
 
 Silent install (unattended, no wizard):
 
 ```bat
-UltraHarddiskDefrag-1.1.0-x64.exe /S
-UltraHarddiskDefrag-1.1.0-x64.exe /S /D=C:\Tools\UltraHarddiskDefrag
+UltraNoteHarddiskDefrag-1.1.1-x64.exe /S
+UltraNoteHarddiskDefrag-1.1.1-x64.exe /S /D=C:\Tools\UltraNoteHarddiskDefrag
 ```
 
 `/D=` must be the **last** argument, unquoted, with real backslashes.
 
 ### Uninstalling
 
-*Apps & features → Ultra Harddisk Defrag 1.1 → Uninstall*, or run
-`"<install dir>\Uninstall Ultra Harddisk Defrag.exe"` (add `/S` for silent). Settings and
+*Apps & features → UltraNote Harddisk Defrag 1.1 → Uninstall*, or run
+`"<install dir>\Uninstall UltraNote Harddisk Defrag.exe"` (add `/S` for silent). Settings and
 history in `%APPDATA%\Ultra Harddisk Defrag` are kept; delete that folder too for a full
 removal.
 
 The portable zip remains the way to try the app without touching the system at all.
 
-First start creates `%APPDATA%\Ultra Harddisk Defrag\`:
+The Windows profile is stored in `%APPDATA%\Ultra Harddisk Defrag\`.
 
 ```
-settings.json          your preferences
-history.json           last 100 runs (action, volume, duration, state, fragmentation before/after)
+state/settings.json    your preferences
+state/history.json     last 100 runs (action, volume, duration, state, fragmentation before/after)
 state/logs.json        operation log, capped by the log setting
 state/stats.json       counters
 state/volumes.json     last optimization and fragmentation report per volume
@@ -65,7 +67,7 @@ Delete that folder to return to factory defaults.
 ## 2. Elevation: the one rule you cannot skip
 
 Windows refuses every storage-optimizer write operation to a standard user token and
-returns **`0x89000024`** ("insufficient privileges"). Ultra Harddisk Defrag does not try
+returns **`0x89000024`** ("insufficient privileges"). UltraNote Harddisk Defrag does not try
 to work around that, because the workaround would be a kernel driver.
 
 * The title bar always shows either **Administrator** (green dot) or **Standard user** (red dot).

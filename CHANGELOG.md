@@ -1,7 +1,12 @@
 # Changelog
 
-All notable changes to Ultra Harddisk Defrag. Format follows Keep a Changelog; versions are
+All notable changes to UltraNote Harddisk Defrag. Format follows Keep a Changelog; versions are
 earned by passing the gates in `docs/ROADMAP.md`.
+
+## [1.1.1] — 2026-12-16
+
+* Rename the app, installer, portable package and Windows shortcuts to UltraNote Harddisk Defrag.
+* Keep existing preferences and disk history and update the Windows startup command during an upgrade.
 
 ## [1.1.0] — 2026-12-16
 

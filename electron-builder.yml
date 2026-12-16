@@ -1,6 +1,5 @@
 appId: work.selman.ultra-harddisk-defrag
-productName: Ultra Harddisk Defrag
-copyright: Ultra Harddisk Defrag
+copyright: UltraNote
 directories:
   buildResources: build
   output: release
@@ -15,7 +14,7 @@ win:
   target:
     - target: nsis
       arch: [x64]
-  artifactName: UltraHarddiskDefrag-${version}-${arch}.${ext}
+  artifactName: UltraNoteHarddiskDefrag-${version}-${arch}.${ext}
   # No code-signing certificate: the build is unsigned, so SmartScreen warns once.
   signExecutable: false
 nsis:
@@ -23,5 +22,3 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
-  shortcutName: Ultra Harddisk Defrag
-  uninstallDisplayName: Ultra Harddisk Defrag ${version}

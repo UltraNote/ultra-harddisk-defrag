@@ -1,4 +1,4 @@
-// Generates the Ultra Harddisk Defrag icon analytically — no image dependency.
+// Generates the UltraNote Harddisk Defrag icon analytically — no image dependency.
 //
 // Design: three stacked platters (a disk drive) with a fragmentation band across the
 // middle one — three loose blocks on the left consolidating into one solid bar on the

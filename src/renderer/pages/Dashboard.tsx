@@ -1,5 +1,6 @@
 import React from 'react'
 import { ArrowRight, CircleGauge, Gauge, HardDrive, ShieldAlert, Sparkles, Timer, Wrench } from 'lucide-react'
+import { productName } from '../../../package.json'
 import { useApp } from '../lib/context'
 import { ACTION_HINTS, formatBytes, formatDate, mediaTone, relativeTime } from '../lib/format'
 import { Dot, FragBar, FreeBar, Pill } from '../components/ui'
@@ -70,7 +71,7 @@ function VolumeRow({ volume }: { volume: VolumeInfo }): React.JSX.Element {
               {formatDate(volume.lastOptimizedAt)}
             </>
           ) : (
-            'Never optimized by Ultra Harddisk Defrag'
+            `Never optimized by ${productName}`
           )}
         </div>
         <div className="row" style={{ gap: 6 }}>
